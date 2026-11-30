@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -90,6 +91,9 @@ DOCS_INDEX_HTML = ROOT_DIR / "docs" / "index.html"
 DOCS_NOJEKYLL = ROOT_DIR / "docs" / ".nojekyll"
 CHART_PNG = REPORTS_DIR / "charts" / "optproof_benchmarks.png"
 VERIFIED_LEAN_DIR = LEAN_PROJECT_DIR / "EuclidOptProof" / "Verified"
+ACTION_YML = ROOT_DIR / "action.yml"
+CI_WORKFLOW_YML = ROOT_DIR / ".github" / "workflows" / "optproof-ci.yml"
+CI_REPORT_PY = ROOT_DIR / "optproof" / "ci_report.py"
 
 
 def _elan_env() -> dict[str, str]:
@@ -577,12 +581,15 @@ class TestLeanKernelAndCertificates:
         assert summary["total_worst_case_cu_saved"] == sum_ref_cu - sum_opt_cu
 
     def test_zero_personal_paths_leak(self) -> None:
-        """Ensure zero absolute personal filesystem paths leak into published artifacts."""
+        """Ensure zero absolute personal filesystem paths leak into published artifacts & CI files."""
         paths_to_scan: List[Path] = [
             SUMMARY_PATH,
             ROOT_DIR / "README.md",
             DASHBOARD_HTML,
             DOCS_INDEX_HTML,
+            ACTION_YML,
+            CI_WORKFLOW_YML,
+            CI_REPORT_PY,
             *sorted(CERTS_DIR.glob("*.json")),
             *sorted((LEAN_PROJECT_DIR / "EuclidOptProof").rglob("*.lean")),
         ]
@@ -886,3 +893,231 @@ class TestDashboardAndVisualArtifacts:
         data = CHART_PNG.read_bytes()
         assert len(data) > 10_000, f"Chart PNG suspiciously small ({len(data)} bytes)"
         assert data[:8] == b"\x89PNG\r\n\x1a\n", "Chart file does not have a valid PNG header"
+
+
+# ---------------------------------------------------------------------------
+# 6. Reusable GitHub Action, Cloud Lean 4 CI Workflow & PR Report Generator
+# ---------------------------------------------------------------------------
+
+
+def _parse_yaml_file(path: Path) -> dict:
+    """Parse a YAML file using PyYAML if available, else Ruby stdlib Psych YAML."""
+    raw = path.read_text(encoding="utf-8")
+    try:
+        import yaml  # type: ignore
+
+        loaded = yaml.safe_load(raw)
+        assert isinstance(loaded, dict), f"Expected YAML mapping at root of {path}"
+        return loaded
+    except ImportError:
+        pass
+
+    ruby = shutil.which("ruby")
+    if ruby is not None:
+        proc = subprocess.run(
+            [
+                ruby,
+                "-ryaml",
+                "-rjson",
+                "-e",
+                "puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true))",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert proc.returncode == 0, f"Ruby YAML parse failed for {path}:\n{proc.stderr}"
+        loaded = json.loads(proc.stdout)
+        assert isinstance(loaded, dict), f"Expected YAML mapping at root of {path}"
+        return loaded
+
+    pytest.fail(f"Neither PyYAML nor ruby is available to validate YAML syntax of {path}")
+
+
+def _parse_github_output(path: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        assert "=" in line, f"Malformed GITHUB_OUTPUT line (missing '='): {line!r}"
+        k, v = line.split("=", 1)
+        out[k] = v
+    return out
+
+
+class TestGitHubActionAndCiReport:
+    """Verify reusable GitHub Action, cloud Lean 4 CI workflow, and PR markdown generator."""
+
+    def test_action_and_ci_workflow_yaml_integrity(self) -> None:
+        assert ACTION_YML.exists(), f"Missing reusable GitHub Action: {ACTION_YML}"
+        assert CI_WORKFLOW_YML.exists(), f"Missing CI workflow: {CI_WORKFLOW_YML}"
+        assert CI_REPORT_PY.exists(), f"Missing CI report generator: {CI_REPORT_PY}"
+
+        action_raw = ACTION_YML.read_text(encoding="utf-8")
+        workflow_raw = CI_WORKFLOW_YML.read_text(encoding="utf-8")
+        readme_raw = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
+
+        # Strict YAML parsing
+        action_doc = _parse_yaml_file(ACTION_YML)
+        workflow_doc = _parse_yaml_file(CI_WORKFLOW_YML)
+
+        # Validate action.yml structure
+        assert action_doc.get("runs", {}).get("using") == "composite"
+        expected_inputs = {"mode", "target", "kernel-name", "out-dir", "comment-pr", "github-token"}
+        assert expected_inputs.issubset(set((action_doc.get("inputs") or {}).keys()))
+        expected_outputs = {
+            "verified",
+            "cu-saved",
+            "cu-pct-saved",
+            "kernels-verified",
+            "kernels-total",
+            "report-markdown",
+        }
+        assert expected_outputs.issubset(set((action_doc.get("outputs") or {}).keys()))
+        assert len(action_doc["runs"].get("steps", [])) >= 6
+
+        for token in ("EuclidOptProof", "optproof.cli", "optproof.ci_report", "<!-- euclid-optproof-report -->"):
+            assert token in action_raw, f"action.yml missing required reference {token!r}"
+
+        # Validate .github/workflows/optproof-ci.yml structure
+        # Note: YAML 1.1 parsers (PyYAML/Psych) parse unquoted `on:` as boolean True (or JSON key "true")
+        triggers = workflow_doc.get("on") or workflow_doc.get(True) or workflow_doc.get("true")
+        assert isinstance(triggers, dict), f"Workflow missing `on:` triggers block: {workflow_doc.keys()}"
+        assert "push" in triggers and "pull_request" in triggers and "workflow_dispatch" in triggers
+        assert "verify" in (workflow_doc.get("jobs") or {})
+
+        for token in ("EuclidOptProof", "optproof.cli", "optproof.ci_report", "tests/test_optproof.py"):
+            assert token in workflow_raw, f"optproof-ci.yml missing required reference {token!r}"
+
+        # Zero personal paths in YAML files
+        personal_re = re.compile(r"/Users/[A-Za-z0-9_.-]+|/home/[A-Za-z0-9_.-]+")
+        assert personal_re.search(action_raw) is None
+        assert personal_re.search(workflow_raw) is None
+
+        # Validate README badge & drop-in GitHub Action snippet
+        assert "actions/workflows/optproof-ci.yml/badge.svg" in readme_raw
+        assert "uses: EuclidProofs/euclid-optproof@main" in readme_raw
+
+    def test_ci_report_suite_and_single_memory_cert(self, tmp_path: Path) -> None:
+        # 1. Full 12-kernel suite report
+        suite_md = tmp_path / "suite_report.md"
+        suite_gh_out = tmp_path / "suite_github_output.txt"
+        suite_step_sum = tmp_path / "suite_step_summary.md"
+        proc_suite = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "optproof.ci_report",
+                "--summary",
+                str(SUMMARY_PATH),
+                "--out-md",
+                str(suite_md),
+                "--github-output",
+                str(suite_gh_out),
+                "--step-summary",
+                str(suite_step_sum),
+            ],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert proc_suite.returncode == 0, f"ci_report --summary failed:\n{proc_suite.stderr}"
+        md_text = suite_md.read_text(encoding="utf-8")
+        assert "<!-- euclid-optproof-report -->" in md_text
+        assert "VERIFIED" in md_text
+        assert "m₂.mem = m₁.mem" in md_text
+        assert "0 sorry" in md_text
+        assert "#print axioms" in md_text
+        assert "https://euclidproofs.github.io/euclid-optproof/" in md_text
+        assert not re.search(r"\b(NaN|undefined)\b", md_text)
+        for b in BENCHMARKS:
+            assert b.kernel_id in md_text, f"Suite CI markdown missing kernel {b.kernel_id}"
+        assert suite_step_sum.read_text(encoding="utf-8").strip() == md_text.strip()
+
+        suite_outputs = _parse_github_output(suite_gh_out)
+        assert suite_outputs["verified"] == "true"
+        assert suite_outputs["kernels_verified"] == "12"
+        assert suite_outputs["kernels_total"] == "12"
+        assert int(suite_outputs["cu_saved"]) == 67
+        assert float(suite_outputs["cu_pct_saved"]) > 40.0
+        assert suite_outputs["report_markdown"] == str(suite_md)
+
+        # 2. Single memory kernel certificate report
+        mem_cert = CERTS_DIR / "pinocchio_vault_deposit_fee.json"
+        cert_md = tmp_path / "mem_cert_report.md"
+        cert_gh_out = tmp_path / "mem_cert_github_output.txt"
+        cert_step_sum = tmp_path / "mem_cert_step_summary.md"
+        proc_cert = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "optproof.ci_report",
+                "--cert",
+                str(mem_cert),
+                "--out-md",
+                str(cert_md),
+                "--github-output",
+                str(cert_gh_out),
+                "--step-summary",
+                str(cert_step_sum),
+            ],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert proc_cert.returncode == 0, f"ci_report --cert failed:\n{proc_cert.stderr}"
+        c_text = cert_md.read_text(encoding="utf-8")
+        assert "<!-- euclid-optproof-report -->" in c_text
+        assert "VERIFIED" in c_text
+        assert "m₂.mem = m₁.mem" in c_text
+        assert "AccountBufAt 32" in c_text
+        assert "pinocchio_vault_deposit_fee" in c_text
+        assert not re.search(r"\b(NaN|undefined)\b", c_text)
+        assert cert_step_sum.read_text(encoding="utf-8").strip() == c_text.strip()
+
+        cert_outputs = _parse_github_output(cert_gh_out)
+        assert cert_outputs["verified"] == "true"
+        assert cert_outputs["kernels_verified"] == "1"
+        assert cert_outputs["kernels_total"] == "1"
+        assert int(cert_outputs["cu_saved"]) == 6
+        assert float(cert_outputs["cu_pct_saved"]) > 30.0
+        assert cert_outputs["report_markdown"] == str(cert_md)
+
+    def test_ci_report_failed_certificate_handling(self, tmp_path: Path) -> None:
+        base_cert = json.loads((CERTS_DIR / "pinocchio_vault_deposit_fee.json").read_text())
+        base_cert["verified"] = False
+        base_cert["error_message"] = "Lean 4 kernel rejected: memory mismatch at offset 0"
+        failed_cert = tmp_path / "failed_cert.json"
+        failed_cert.write_text(json.dumps(base_cert, indent=2), encoding="utf-8")
+
+        out_md = tmp_path / "failed_report.md"
+        gh_out = tmp_path / "failed_github_output.txt"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "optproof.ci_report",
+                "--cert",
+                str(failed_cert),
+                "--out-md",
+                str(out_md),
+                "--github-output",
+                str(gh_out),
+            ],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert proc.returncode == 0
+        md = out_md.read_text(encoding="utf-8")
+        assert "<!-- euclid-optproof-report -->" in md
+        assert "FAILED" in md
+        assert "memory mismatch at offset 0" in md
+        outputs = _parse_github_output(gh_out)
+        assert outputs["verified"] == "false"
+        assert outputs["kernels_verified"] == "0"
+        assert outputs["kernels_total"] == "1"

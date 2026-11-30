@@ -29,10 +29,9 @@ from optproof.sbpf import (
 )
 from optproof.verifier import (
     LEAN_PROJECT_DIR,
-    LEAN_SVM_DIR,
     ROOT_DIR,
     ProofCertificate,
-    _git_head,
+    _resolve_lean_svm_commit,
     audit_existing_module,
     build_whole_library,
     to_repo_relative,
@@ -178,7 +177,7 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
     whole_ok, whole_sec, whole_out = build_whole_library()
 
     toolchain = (LEAN_PROJECT_DIR / "lean-toolchain").read_text().strip()
-    svm_commit = _git_head(LEAN_SVM_DIR)
+    svm_commit = _resolve_lean_svm_commit()
 
     total_kernels = len(certs)
     verified_count = sum(1 for c in certs if c.verified)

@@ -69,6 +69,27 @@ def _git_head(repo_dir: Path) -> str:
         return "unknown"
 
 
+def _resolve_lean_svm_commit() -> str:
+    """Resolve the pinned `asymmetric-research/lean-svm` short commit hash (works locally & in CI)."""
+    pkg_dir = LEAN_PROJECT_DIR / ".lake" / "packages" / "svm"
+    if pkg_dir.exists():
+        head = _git_head(pkg_dir)
+        if head != "unknown":
+            return head
+    manifest = LEAN_PROJECT_DIR / "lake-manifest.json"
+    if manifest.exists():
+        try:
+            data = json.loads(manifest.read_text())
+            for pkg in data.get("packages", []):
+                if pkg.get("name") == "svm" and pkg.get("rev"):
+                    return str(pkg["rev"])[:7]
+        except Exception:
+            pass
+    if LEAN_SVM_DIR.exists():
+        return _git_head(LEAN_SVM_DIR)
+    return "unknown"
+
+
 def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -201,7 +222,7 @@ def verify_optimization(
     """Synthesize Lean 4 proof, compile with `lake build`, audit axioms, and emit certificate."""
     t0 = time.perf_counter()
     toolchain = (LEAN_PROJECT_DIR / "lean-toolchain").read_text().strip()
-    svm_commit = _git_head(LEAN_SVM_DIR)
+    svm_commit = _resolve_lean_svm_commit()
 
     inferred_kind, inferred_mem = detect_memory_requirements(opt_report.ref_prog, opt_report.opt_prog)
     eff_kind = kernel_kind if kernel_kind is not None else inferred_kind

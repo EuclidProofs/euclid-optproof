@@ -1,0 +1,225 @@
+name: "Euclid OptProof — Lean 4 Solana sBPF Verifier"
+description: "Optimize Solana sBPF bytecode (.so or .s) and mechanically prove bit-exact register & account-buffer memory refinement in Lean 4 against asymmetric-research/lean-svm."
+author: "EuclidProofs"
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Execution mode: 'suite' (all 12 benchmark kernels), 'elf' (optimize & verify a .so ELF64 binary), or 'asm' (optimize & verify a .s sBPF assembly file)."
+    required: false
+    default: "suite"
+  target:
+    description: "Path to target Solana ELF64 .so binary (mode=elf) or sBPF .s assembly file (mode=asm), relative to repository root."
+    required: false
+    default: ""
+  kernel-name:
+    description: "Optional kernel identifier override for elf/asm modes."
+    required: false
+    default: ""
+  out-dir:
+    description: "Output directory for verified .so binary, .lean proof, JSON certificate, and Markdown report."
+    required: false
+    default: "euclid-optproof-out"
+  comment-pr:
+    description: "Post or update a sticky pull request comment with the Lean 4 verification report ('true' or 'false')."
+    required: false
+    default: "true"
+  github-token:
+    description: "GitHub token used to post sticky pull request comments."
+    required: false
+    default: "${{ github.token }}"
+
+outputs:
+  verified:
+    description: "'true' iff every verified kernel passed Lean 4 lake build (warningAsError=true) and #print axioms audit with 0 sorrys."
+    value: ${{ steps.report.outputs.verified }}
+  cu-saved:
+    description: "Total worst-case Compute Units saved."
+    value: ${{ steps.report.outputs.cu_saved }}
+  cu-pct-saved:
+    description: "Aggregate percentage of worst-case Compute Units saved."
+    value: ${{ steps.report.outputs.cu_pct_saved }}
+  kernels-verified:
+    description: "Number of kernels formally verified in Lean 4."
+    value: ${{ steps.report.outputs.kernels_verified }}
+  kernels-total:
+    description: "Total number of kernels evaluated."
+    value: ${{ steps.report.outputs.kernels_total }}
+  report-markdown:
+    description: "Path to the generated GitHub-flavored Markdown verification report."
+    value: ${{ steps.report.outputs.report_markdown }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Compute Lean 4 & Lake cache key
+      id: cache-key
+      shell: bash
+      run: |
+        HASH="$(sha256sum \
+          "${{ github.action_path }}/lean_project/lean-toolchain" \
+          "${{ github.action_path }}/lean_project/lakefile.toml" \
+          "${{ github.action_path }}/lean_project/lake-manifest.json" \
+          | sha256sum | cut -d' ' -f1)"
+        echo "hash=${HASH}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Lean 4 toolchain (~/.elan) and Lake build (.lake)
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.elan
+          ${{ github.action_path }}/lean_project/.lake
+        key: ${{ runner.os }}-euclid-optproof-${{ steps.cache-key.outputs.hash }}
+        restore-keys: |
+          ${{ runner.os }}-euclid-optproof-
+
+    - name: Install elan and activate pinned Lean 4 toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        export PATH="$HOME/.elan/bin:$PATH"
+        if ! command -v elan >/dev/null 2>&1; then
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+        fi
+        TOOLCHAIN="$(tr -d '[:space:]' < "${{ github.action_path }}/lean_project/lean-toolchain")"
+        elan toolchain install "$TOOLCHAIN"
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        (cd "${{ github.action_path }}/lean_project" && lake build EuclidOptProof.Base)
+
+    - name: Run Euclid OptProof CLI & Lean 4 Verifier
+      id: optproof
+      shell: bash
+      env:
+        OPTPROOF_MODE: ${{ inputs.mode }}
+        OPTPROOF_TARGET: ${{ inputs.target }}
+        OPTPROOF_KERNEL_NAME: ${{ inputs.kernel-name }}
+        OPTPROOF_OUT_DIR: ${{ inputs.out-dir }}
+      run: |
+        set -euo pipefail
+        export PATH="$HOME/.elan/bin:$PATH"
+        export PYTHONPATH="${{ github.action_path }}${PYTHONPATH:+:$PYTHONPATH}"
+
+        ABS_OUT_DIR="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$OPTPROOF_OUT_DIR")"
+        mkdir -p "$ABS_OUT_DIR"
+        echo "out_dir=${ABS_OUT_DIR}" >> "$GITHUB_OUTPUT"
+
+        set +e
+        if [ "$OPTPROOF_MODE" = "suite" ]; then
+          SUMMARY_PATH="${ABS_OUT_DIR}/optproof_summary.json"
+          python3 -m optproof.cli run-suite \
+            --elf-dir "${ABS_OUT_DIR}/elf" \
+            --cert-dir "${ABS_OUT_DIR}/certificates" \
+            --summary "$SUMMARY_PATH"
+          CLI_RC=$?
+          echo "report_flag=--summary" >> "$GITHUB_OUTPUT"
+          echo "report_input=${SUMMARY_PATH}" >> "$GITHUB_OUTPUT"
+        elif [ "$OPTPROOF_MODE" = "elf" ] || [ "$OPTPROOF_MODE" = "asm" ]; then
+          if [ -z "$OPTPROOF_TARGET" ]; then
+            echo "::error::Input 'target' is required when mode is '${OPTPROOF_MODE}'."
+            exit 1
+          fi
+          ABS_TARGET="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$OPTPROOF_TARGET")"
+          if [ ! -f "$ABS_TARGET" ]; then
+            echo "::error::Target file not found: ${ABS_TARGET}"
+            exit 1
+          fi
+          KERNEL_NAME="$OPTPROOF_KERNEL_NAME"
+          if [ -z "$KERNEL_NAME" ]; then
+            KERNEL_NAME="$(python3 -c 'from pathlib import Path; import sys; s = Path(sys.argv[1]).stem; print(s[:-4] if sys.argv[2] == "elf" and s.endswith("_ref") else s)' "$ABS_TARGET" "$OPTPROOF_MODE")"
+          fi
+          SUBCMD="optimize-${OPTPROOF_MODE}"
+          python3 -m optproof.cli "$SUBCMD" "$ABS_TARGET" \
+            --name "$KERNEL_NAME" \
+            --out-dir "$ABS_OUT_DIR"
+          CLI_RC=$?
+          echo "report_flag=--cert" >> "$GITHUB_OUTPUT"
+          echo "report_input=${ABS_OUT_DIR}/${KERNEL_NAME}_cert.json" >> "$GITHUB_OUTPUT"
+        else
+          echo "::error::Unsupported mode '${OPTPROOF_MODE}'. Expected 'suite', 'elf', or 'asm'."
+          exit 1
+        fi
+        set -e
+        echo "cli_exit_code=${CLI_RC}" >> "$GITHUB_OUTPUT"
+
+    - name: Generate Markdown Verification Report & Step Summary
+      id: report
+      shell: bash
+      run: |
+        set -euo pipefail
+        export PYTHONPATH="${{ github.action_path }}${PYTHONPATH:+:$PYTHONPATH}"
+        REPORT_MD="${{ steps.optproof.outputs.out_dir }}/optproof_report.md"
+        if [ -f "${{ steps.optproof.outputs.report_input }}" ]; then
+          python3 -m optproof.ci_report \
+            "${{ steps.optproof.outputs.report_flag }}" "${{ steps.optproof.outputs.report_input }}" \
+            --out-md "$REPORT_MD" \
+            --github-output "$GITHUB_OUTPUT" \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+        else
+          printf '%s\n' \
+            '<!-- euclid-optproof-report -->' \
+            '## 🛡️ Euclid OptProof — Verification Report (❌ **FAILED**)' \
+            '' \
+            'Euclid OptProof failed before emitting a verification certificate (exit code `${{ steps.optproof.outputs.cli_exit_code }}`). Check the workflow logs for details.' \
+            > "$REPORT_MD"
+          cat "$REPORT_MD" >> "$GITHUB_STEP_SUMMARY"
+          echo "verified=false" >> "$GITHUB_OUTPUT"
+          echo "cu_saved=0" >> "$GITHUB_OUTPUT"
+          echo "cu_pct_saved=0.00" >> "$GITHUB_OUTPUT"
+          echo "kernels_verified=0" >> "$GITHUB_OUTPUT"
+          echo "kernels_total=0" >> "$GITHUB_OUTPUT"
+          echo "report_markdown=${REPORT_MD}" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Post or Update Sticky PR Comment
+      if: github.event_name == 'pull_request' && inputs.comment-pr == 'true'
+      uses: actions/github-script@v7
+      env:
+        REPORT_MD_PATH: ${{ steps.report.outputs.report_markdown }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require('fs');
+          const marker = '<!-- euclid-optproof-report -->';
+          const body = fs.readFileSync(process.env.REPORT_MD_PATH, 'utf8');
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          const comments = await github.paginate(github.rest.issues.listComments, {
+            owner,
+            repo,
+            issue_number,
+            per_page: 100,
+          });
+          const existing = comments.find((c) => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({
+              owner,
+              repo,
+              comment_id: existing.id,
+              body,
+            });
+          } else {
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number,
+              body,
+            });
+          }
+
+    - name: Enforce Lean 4 Formal Verification Gate
+      shell: bash
+      run: |
+        if [ "${{ steps.report.outputs.verified }}" != "true" ]; then
+          echo "::error::Euclid OptProof formal verification FAILED (verified=${{ steps.report.outputs.verified }})."
+          exit 1
+        fi
+        echo "Euclid OptProof formal verification PASSED (${{ steps.report.outputs.kernels_verified }}/${{ steps.report.outputs.kernels_total }} verified, -${{ steps.report.outputs.cu_saved }} CUs / -${{ steps.report.outputs.cu_pct_saved }}%)."

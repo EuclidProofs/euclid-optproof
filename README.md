@@ -1,5 +1,11 @@
 # Euclid OptProof v2
 
+[![Euclid OptProof CI](https://github.com/EuclidProofs/euclid-optproof/actions/workflows/optproof-ci.yml/badge.svg)](https://github.com/EuclidProofs/euclid-optproof/actions/workflows/optproof-ci.yml)
+[![Live Verification Terminal](https://img.shields.io/badge/Live_Terminal-euclidproofs.github.io-00e5ff?style=flat&logo=githubpages)](https://euclidproofs.github.io/euclid-optproof/)
+[![Lean 4](https://img.shields.io/badge/Lean_4-nightly--2026--11--17-blue?style=flat)](lean_project/lean-toolchain)
+[![lean-svm](https://img.shields.io/badge/lean--svm-b74f415-00e676?style=flat)](https://github.com/asymmetric-research/lean-svm)
+[![Proofs](https://img.shields.io/badge/Verified-12%2F12_%C2%B7_0_sorrys-00e676?style=flat)](reports/optproof_summary.json)
+
 **Proof-Carrying Solana sBPF Superoptimizer & Mechanical Lean 4 Refinement Verifier (Register + Account-Buffer Memory)**
 
 Euclid OptProof optimizes compiled Solana sBPF bytecode (`.so` ELF64 binaries or `.s` assembly)—including both **pure-register hot paths** and **memory-mutating Pinocchio/Anchor Solana account-buffer handlers (`ldxdw`/`stxdw`/`stdw`)**—to cut Compute Unit (CU) consumption and bytecode size, and **mechanically proves** every optimization bit-for-bit sound across all $2^{64}$ possible machine states and arbitrary account buffers in **Lean 4** against [`asymmetric-research/lean-svm`](https://github.com/asymmetric-research/lean-svm) (Firedancer-conformance sBPF semantics).
@@ -76,6 +82,44 @@ Every proof is compiled with `warningAsError = true` and audited via `#print axi
 
 ---
 
+## Drop-In GitHub Action (Continuous PR Proof CI)
+
+Drop Euclid OptProof directly into any Solana / Anchor / Pinocchio repository to optimize compiled `.so` bytecode, mechanically verify bit-exact register & memory refinement in Lean 4 on every pull request, and post a sticky PR verification report (`<!-- euclid-optproof-report -->`):
+
+### Verify a Compiled Solana `.so` Binary on Every PR (`mode: elf`)
+```yaml
+name: Solana OptProof PR Gate
+on: [pull_request]
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  optproof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EuclidProofs/euclid-optproof@main
+        with:
+          mode: elf
+          target: target/deploy/my_program.so
+          out-dir: optproof-artifacts
+          comment-pr: "true"
+```
+
+### Run the Full 12-Kernel Verification Suite (`mode: suite`)
+```yaml
+      - uses: EuclidProofs/euclid-optproof@main
+        with:
+          mode: suite
+          out-dir: euclid-optproof-out
+          comment-pr: "true"
+```
+
+Outputs exported by the action: `verified`, `cu-saved`, `cu-pct-saved`, `kernels-verified`, `kernels-total`, and `report-markdown`.
+
+---
+
 ## CLI Usage
 
 Run commands from the repository root:
@@ -127,6 +171,9 @@ pytest -v tests/test_optproof.py
 
 ```text
 euclid-optproof/
+├── action.yml                # Reusable composite GitHub Action (`EuclidProofs/euclid-optproof@main`)
+├── .github/workflows/
+│   └── optproof-ci.yml       # Live Cloud Lean 4 CI (lake build, 12-kernel suite, pytest QA, artifacts)
 ├── optproof/
 │   ├── sbpf.py               # Bit-exact sBPF v0 ALU/JMP/LOAD/STORE codec, ELF64 .so I/O, VM + memory sim
 │   ├── optimizer.py          # Multi-pass sBPF superoptimizer (ALU + RLE/SLF/DSE memory passes) + fuzzer
@@ -134,6 +181,7 @@ euclid-optproof/
 │   ├── proof_gen.py          # Automated Lean 4 symbolic-execution & memory/bv_decide proof synthesizer
 │   ├── verifier.py           # Real Lean 4 `lake build` runner, `#print axioms` auditor, cert emitter
 │   ├── cli.py                # CLI (`run-suite`, `optimize-asm`, `optimize-elf`, `verify-proof`)
+│   ├── ci_report.py          # GitHub Actions PR comment & step summary Markdown generator
 │   └── dashboard.py          # Interactive dark-mode Audit Terminal HTML & high-res chart generator
 ├── lean_project/
 │   ├── lakefile.toml         # Lean 4 package (`warningAsError = true`, dep on `lean-svm`)

@@ -1,0 +1,91 @@
+name: Euclid OptProof CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify:
+    name: Lean 4 Kernel Build, 12-Kernel Suite & Adversarial QA
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache Lean 4 toolchain (~/.elan) and Lake build (lean_project/.lake)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            lean_project/.lake
+          key: ${{ runner.os }}-euclid-optproof-${{ hashFiles('lean_project/lean-toolchain', 'lean_project/lakefile.toml', 'lean_project/lake-manifest.json') }}
+          restore-keys: |
+            ${{ runner.os }}-euclid-optproof-
+
+      - name: Install elan & activate pinned Lean 4 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.elan/bin:$PATH"
+          if ! command -v elan >/dev/null 2>&1; then
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+              | sh -s -- -y --default-toolchain none
+          fi
+          TOOLCHAIN="$(tr -d '[:space:]' < lean_project/lean-toolchain)"
+          elan toolchain install "$TOOLCHAIN"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Install Python QA & visualization dependencies
+        shell: bash
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install pytest matplotlib
+
+      - name: Whole-Library Lean 4 Build (warningAsError = true)
+        shell: bash
+        working-directory: lean_project
+        run: |
+          lake build EuclidOptProof
+
+      - name: Run 12-Kernel Euclid OptProof Formal Verification Suite
+        shell: bash
+        run: |
+          python3 -m optproof.cli run-suite
+
+      - name: Generate CI Verification Report & Step Summary
+        shell: bash
+        run: |
+          python3 -m optproof.ci_report \
+            --summary reports/optproof_summary.json \
+            --out-md /tmp/optproof_ci_summary.md \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Run Adversarial Formal-Methods & Soundness QA Suite
+        shell: bash
+        run: |
+          pytest -v tests/test_optproof.py
+
+      - name: Upload Verification Reports & Chart Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: euclid-optproof-verification-artifacts
+          path: |
+            reports/optproof_report.html
+            reports/optproof_summary.json
+            reports/charts/optproof_benchmarks.png
+            /tmp/optproof_ci_summary.md
+          retention-days: 30
