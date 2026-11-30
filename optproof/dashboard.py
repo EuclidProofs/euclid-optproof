@@ -1,9 +1,10 @@
-"""Euclid OptProof — Institutional Verification Terminal & Benchmark Chart Generator.
+"""Euclid OptProof v2 — Institutional Verification Terminal & Benchmark Chart Generator.
 
 Reads `reports/optproof_summary.json`, `reports/certificates/*.json`, and
 `lean_project/EuclidOptProof/Verified/*.lean` to generate:
   1. `reports/optproof_report.html` — self-contained dark-mode interactive verification terminal
-  2. `reports/charts/optproof_benchmarks.png` — high-res 150-DPI 2-panel summary chart
+  2. `docs/index.html` + `docs/.nojekyll` — synced GitHub Pages mirror
+  3. `reports/charts/optproof_benchmarks.png` — high-res 150-DPI 2-panel summary chart
 
 Usage:
     python3 -m optproof.dashboard
@@ -16,6 +17,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -24,9 +26,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 REPORTS_DIR = ROOT_DIR / "reports"
+DOCS_DIR = ROOT_DIR / "docs"
 DEFAULT_SUMMARY_PATH = REPORTS_DIR / "optproof_summary.json"
 DEFAULT_CERTS_DIR = REPORTS_DIR / "certificates"
 DEFAULT_HTML_PATH = REPORTS_DIR / "optproof_report.html"
+DEFAULT_DOCS_HTML_PATH = DOCS_DIR / "index.html"
 DEFAULT_PNG_PATH = REPORTS_DIR / "charts" / "optproof_benchmarks.png"
 LEAN_PROJECT_DIR = ROOT_DIR / "lean_project"
 LEAN_VERIFIED_DIR = LEAN_PROJECT_DIR / "EuclidOptProof" / "Verified"
@@ -61,26 +65,42 @@ def _sha256_file(path: Path) -> Optional[str]:
     return h.hexdigest()
 
 
-def _load_benchmark_motivations() -> Dict[str, str]:
+def _to_repo_relative(path_str: str) -> str:
+    """Convert any absolute path inside the repo to a clean repo-relative path (zero personal paths)."""
+    if not path_str:
+        return ""
+    p = Path(path_str)
+    try:
+        return p.resolve().relative_to(ROOT_DIR.resolve()).as_posix()
+    except ValueError:
+        # Fallback: strip anything before `lean_project/` or `artifacts/` or `reports/`
+        for anchor in ("lean_project/", "artifacts/", "reports/"):
+            idx = path_str.find(anchor)
+            if idx >= 0:
+                return path_str[idx:]
+        return p.name
+
+
+def _load_benchmark_metadata() -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
     try:
         from optproof.benchmarks import BENCHMARKS
 
-        return {b.kernel_id: b.rust_motivation for b in BENCHMARKS}
+        order = [b.kernel_id for b in BENCHMARKS]
+        meta_map = {
+            b.kernel_id: {
+                "rust_motivation": getattr(b, "rust_motivation", ""),
+                "kernel_kind": getattr(b, "kernel_kind", "register"),
+                "mem_size": getattr(b, "mem_size", 0),
+            }
+            for b in BENCHMARKS
+        }
+        return order, meta_map
     except Exception:
-        return {}
-
-
-def _load_benchmark_order() -> List[str]:
-    try:
-        from optproof.benchmarks import BENCHMARKS
-
-        return [b.kernel_id for b in BENCHMARKS]
-    except Exception:
-        return []
+        return [], {}
 
 
 def _resolve_lean_source(cert: Dict[str, Any]) -> Tuple[str, str]:
-    """Return `(lean_source, display_path)` for a certificate."""
+    """Return `(lean_source, repo_relative_path)` for a certificate."""
     candidates: List[Path] = []
     lean_file_str = cert.get("lean_file")
     if isinstance(lean_file_str, str) and lean_file_str.strip():
@@ -102,22 +122,17 @@ def _resolve_lean_source(cert: Dict[str, Any]) -> Tuple[str, str]:
 
     for cand in candidates:
         if cand.is_file():
-            try:
-                rel = str(cand.relative_to(ROOT_DIR))
-            except ValueError:
-                rel = str(cand)
-            return cand.read_text(encoding="utf-8"), rel
+            return cand.read_text(encoding="utf-8"), _to_repo_relative(str(cand))
 
-    return "-- Lean 4 proof source file not found on disk.", str(lean_file_str or "")
+    return "-- Lean 4 proof source file not found on disk.", _to_repo_relative(str(lean_file_str or ""))
 
 
 def _load_certificates(
-    summary_data: Dict[str, Any], certs_dir: Path
+    summary_data: Dict[str, Any], certs_dir: Path, bench_order: List[str]
 ) -> List[Dict[str, Any]]:
     """Load individual kernel certificates in canonical order."""
     by_id: Dict[str, Dict[str, Any]] = {}
 
-    # 1. Load from individual certificate files on disk (most complete source)
     if certs_dir.is_dir():
         for cert_path in sorted(certs_dir.glob("*.json")):
             try:
@@ -127,7 +142,6 @@ def _load_certificates(
             except Exception:
                 continue
 
-    # 2. Merge any inline kernel entries from summary.json (in case certs_dir lacked anything)
     summary_list = (
         summary_data.get("kernels")
         or summary_data.get("certificates")
@@ -147,19 +161,32 @@ def _load_certificates(
             if kid not in by_id:
                 by_id[kid] = dict(entry)
             else:
-                # Merge any extra fields (such as ELF hashes/paths) from summary entry without overwriting full cert
                 for k, v in entry.items():
                     if k not in by_id[kid] or by_id[kid][k] is None:
                         by_id[kid][k] = v
 
-    # Determine canonical display ordering: summary order -> BENCHMARKS order -> alphabetical
-    bench_order = _load_benchmark_order()
     ordered_ids: List[str] = []
     for kid in summary_order + bench_order + sorted(by_id.keys()):
         if kid in by_id and kid not in ordered_ids:
             ordered_ids.append(kid)
 
     return [by_id[kid] for kid in ordered_ids]
+
+
+def _infer_kernel_kind(
+    cert: Dict[str, Any], bench_info: Dict[str, Any], ref_disasm: str
+) -> Tuple[str, int]:
+    """Determine `(kernel_kind, mem_size)` reliably from cert, benchmarks, or disassembly."""
+    mem_size = _safe_int(
+        cert.get("mem_size"),
+        _safe_int(bench_info.get("mem_size"), 0),
+    )
+    raw_kind = str(cert.get("kernel_kind") or bench_info.get("kernel_kind") or "").strip().lower()
+    if raw_kind in ("memory", "mem", "account", "account_memory"):
+        return "memory", max(mem_size, 32)
+    if mem_size > 0 or re.search(r"\b(ldx?(?:b|h|w|dw)|stx?(?:b|h|w|dw))\b", ref_disasm):
+        return "memory", max(mem_size, 32)
+    return "register", 0
 
 
 def load_dashboard_data(
@@ -171,18 +198,23 @@ def load_dashboard_data(
     if summary_path.is_file():
         summary_raw = json.loads(summary_path.read_text(encoding="utf-8"))
 
-    raw_certs = _load_certificates(summary_raw, certs_dir)
+    bench_order, bench_meta = _load_benchmark_metadata()
+    raw_certs = _load_certificates(summary_raw, certs_dir, bench_order)
     if not raw_certs:
         raise FileNotFoundError(
             f"No proof certificates found in {certs_dir} or {summary_path}. "
             "Run `python3 -m optproof.cli run-suite` first."
         )
 
-    motivations = _load_benchmark_motivations()
     kernels: List[Dict[str, Any]] = []
 
     for cert in raw_certs:
         kid = str(cert.get("kernel_id") or cert.get("id") or "unknown")
+        binfo = bench_meta.get(kid, {})
+        ref_disasm = str(cert.get("ref_disassembly") or "")
+        opt_disasm = str(cert.get("opt_disassembly") or "")
+        kernel_kind, mem_size = _infer_kernel_kind(cert, binfo, ref_disasm)
+
         ref_instr = _safe_int(cert.get("ref_instr_count"), 0)
         opt_instr = _safe_int(cert.get("opt_instr_count"), 0)
         ref_size = _safe_int(cert.get("ref_size_bytes"), ref_instr * 8)
@@ -203,7 +235,6 @@ def load_dashboard_data(
             2,
         )
 
-        # ELF64 .so metadata (from cert or directly from artifacts/elf/)
         ref_elf_path = ELF_ARTIFACTS_DIR / f"{kid}_ref.so"
         opt_elf_path = ELF_ARTIFACTS_DIR / f"{kid}_opt.so"
         ref_elf_bytes = _safe_int(
@@ -240,11 +271,13 @@ def load_dashboard_data(
         kernels.append(
             {
                 "kernel_id": kid,
+                "kernel_kind": kernel_kind,
+                "mem_size": mem_size,
                 "title": str(cert.get("title") or kid),
                 "category": str(cert.get("category") or "Solana sBPF"),
                 "description": str(cert.get("description") or ""),
                 "rust_motivation": str(
-                    cert.get("rust_motivation") or motivations.get(kid, "")
+                    cert.get("rust_motivation") or binfo.get("rust_motivation", "")
                 ),
                 "verified": bool(cert.get("verified", False)),
                 "zero_sorry": bool(cert.get("zero_sorry", False)),
@@ -283,8 +316,8 @@ def load_dashboard_data(
                 "worst_case_pct_saved": cu_pct_saved,
                 "passes_applied": passes_applied,
                 "fuzz_cases_passed": _safe_int(cert.get("fuzz_cases_passed"), 0),
-                "ref_disassembly": str(cert.get("ref_disassembly") or ""),
-                "opt_disassembly": str(cert.get("opt_disassembly") or ""),
+                "ref_disassembly": ref_disasm,
+                "opt_disassembly": opt_disasm,
                 "ref_words_hex": ref_words_hex,
                 "opt_words_hex": opt_words_hex,
                 "error_message": str(cert.get("error_message") or ""),
@@ -293,6 +326,11 @@ def load_dashboard_data(
 
     total_kernels = len(kernels)
     verified_kernels = sum(1 for k in kernels if k["verified"])
+    register_kernels = sum(1 for k in kernels if k["kernel_kind"] == "register")
+    memory_kernels = sum(1 for k in kernels if k["kernel_kind"] == "memory")
+    verified_memory_kernels = sum(
+        1 for k in kernels if k["kernel_kind"] == "memory" and k["verified"]
+    )
     zero_sorry_all = all(k["zero_sorry"] for k in kernels)
     axioms_clean_all = all(k["axioms_clean"] for k in kernels)
 
@@ -337,7 +375,6 @@ def load_dashboard_data(
         sum(k["verification_time_sec"] for k in kernels), 3
     )
 
-    # Toolchain & commit metadata
     toolchain_file = LEAN_PROJECT_DIR / "lean-toolchain"
     default_toolchain = (
         toolchain_file.read_text(encoding="utf-8").strip()
@@ -364,14 +401,17 @@ def load_dashboard_data(
 
     return {
         "meta": {
-            "product": "Euclid OptProof",
-            "tagline": "Proof-Carrying Solana sBPF Optimizer",
+            "product": "Euclid OptProof v2",
+            "tagline": "Proof-Carrying Solana sBPF Optimizer (Register + Account-Buffer Memory Proofs)",
             "generated_utc": generated_utc,
             "lean_toolchain": lean_toolchain,
             "lean_toolchain_short": lean_toolchain_short,
             "lean_svm_commit": lean_svm_commit,
             "total_kernels": total_kernels,
             "verified_kernels": verified_kernels,
+            "register_kernels": register_kernels,
+            "memory_kernels": memory_kernels,
+            "verified_memory_kernels": verified_memory_kernels,
             "all_verified": verified_kernels == total_kernels and total_kernels > 0,
             "zero_sorry_all": zero_sorry_all,
             "axioms_clean_all": axioms_clean_all,
@@ -400,19 +440,19 @@ def load_dashboard_data(
 
 
 def _short_kernel_label(k: Dict[str, Any]) -> str:
-    """Build a concise 2-line Y-axis label guaranteed not to crowd the chart."""
+    """Build a concise 2-line Y-axis label with [MEM]/[REG] tag guaranteed not to crowd."""
     title = k["title"]
-    if len(title) > 30:
-        # Trim neatly at word boundary
+    if len(title) > 28:
         words = title.split()
         out = ""
         for w in words:
-            if len(out) + len(w) + 1 <= 29:
+            if len(out) + len(w) + 1 <= 27:
                 out = f"{out} {w}".strip()
             else:
                 break
-        title = (out or title[:28]) + "…"
-    return f"{title}\n({k['kernel_id']})"
+        title = (out or title[:26]) + "…"
+    tag = f"MEM {k['mem_size']}B" if k["kernel_kind"] == "memory" else "REG"
+    return f"{title}\n[{tag}] {k['kernel_id']}"
 
 
 def generate_benchmark_chart(
@@ -476,6 +516,7 @@ def generate_benchmark_chart(
     text_muted = "#94a3b8"
     col_ref = "#ffb300"      # Amber for unoptimized reference
     col_opt = "#00e5ff"      # Electric cyan for verified optimized
+    col_opt_mem = "#c084fc"  # Crisp electric violet accent for memory-mutating kernels
     col_cu_pct = "#00e676"   # Emerald for CU reduction %
     col_sz_pct = "#38bdf8"   # Cyan-blue for bytecode size reduction %
 
@@ -489,13 +530,13 @@ def generate_benchmark_chart(
         }
     )
 
-    fig_h = max(7.6, 2.5 + n * 0.72)
+    fig_h = max(8.0, 2.5 + n * 0.68)
     fig, (ax1, ax2) = plt.subplots(
         1,
         2,
-        figsize=(16.8, fig_h),
+        figsize=(17.2, fig_h),
         dpi=150,
-        gridspec_kw={"width_ratios": [1.08, 1.02], "wspace": 0.14},
+        gridspec_kw={"width_ratios": [1.08, 1.02], "wspace": 0.13},
     )
     fig.patch.set_facecolor(bg_fig)
 
@@ -506,9 +547,17 @@ def generate_benchmark_chart(
     opt_cus = [k["opt_max_cu"] for k in kernels]
     cu_pcts = [k["worst_case_pct_saved"] for k in kernels]
     sz_pcts = [k["size_pct_saved"] for k in kernels]
+    is_mem = [k["kernel_kind"] == "memory" for k in kernels]
+
+    # Detect boundary between register and memory kernels for subtle divider band
+    first_mem_idx = next((i for i, m in enumerate(is_mem) if m), None)
 
     # ---------- PANEL 1: Worst-Case Compute Units (Ref vs Opt) ----------
     ax1.set_facecolor(bg_ax)
+    if first_mem_idx is not None and first_mem_idx > 0:
+        ax1.axhspan(first_mem_idx - 0.5, n - 0.5, facecolor="#1e1b4b", alpha=0.28, zorder=0)
+        ax1.axhline(first_mem_idx - 0.5, color="#8b5cf6", linestyle="--", linewidth=1.1, alpha=0.7, zorder=2)
+
     bars_ref = ax1.barh(
         y_pos - bar_h / 2,
         ref_cus,
@@ -520,25 +569,30 @@ def generate_benchmark_chart(
         label="Reference sBPF (Worst-Case CU)",
         zorder=3,
     )
+    opt_colors = [col_opt_mem if m else col_opt for m in is_mem]
+    opt_edges = ["#e9d5ff" if m else "#80f2ff" for m in is_mem]
     bars_opt = ax1.barh(
         y_pos + bar_h / 2,
         opt_cus,
         height=bar_h,
-        color=col_opt,
+        color=opt_colors,
         alpha=0.95,
-        edgecolor="#80f2ff",
+        edgecolor=opt_edges,
         linewidth=0.6,
-        label="Verified Optimized sBPF (Exact CU)",
+        label="Verified Optimized (Cyan: Reg · Violet: Memory)",
         zorder=3,
     )
 
     max_cu = max(ref_cus) if ref_cus else 10
-    ax1.set_xlim(0, max_cu * 1.34)
+    ax1.set_xlim(0, max_cu * 1.36)
     ax1.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
     ax1.set_yticks(y_pos)
-    ax1.set_yticklabels(labels, fontsize=8.8, color=text_primary, linespacing=1.22)
+    ax1.set_yticklabels(labels, fontsize=8.4, color=text_primary, linespacing=1.18)
+    for tick_lbl, mem_flag in zip(ax1.get_yticklabels(), is_mem):
+        if mem_flag:
+            tick_lbl.set_color("#e9d5ff")
     ax1.invert_yaxis()
-    ax1.xaxis.grid(True, linestyle="--", alpha=0.55, color=grid_col, zorder=0)
+    ax1.xaxis.grid(True, linestyle="--", alpha=0.5, color=grid_col, zorder=0)
     ax1.set_axisbelow(True)
     ax1.set_xlabel("Worst-Case Compute Units (CUs per invocation)", fontsize=9.5, color=text_muted, labelpad=8)
     ax1.set_title(
@@ -546,12 +600,12 @@ def generate_benchmark_chart(
         fontsize=11.0,
         fontweight="bold",
         color=text_primary,
-        pad=32,
+        pad=30,
         loc="left",
     )
 
-    pad_x1 = max_cu * 0.022
-    for idx, (b_ref, b_opt, k) in enumerate(zip(bars_ref, bars_opt, kernels)):
+    pad_x1 = max_cu * 0.02
+    for b_ref, b_opt, k, mem_flag in zip(bars_ref, bars_opt, kernels, is_mem):
         rv = k["ref_max_cu"]
         ov = k["opt_max_cu"]
         saved = k["worst_case_cu_saved"]
@@ -561,7 +615,7 @@ def generate_benchmark_chart(
             f"{rv} CU",
             va="center",
             ha="left",
-            fontsize=8.5,
+            fontsize=8.3,
             fontweight="bold",
             color="#ffd54f",
         )
@@ -571,24 +625,28 @@ def generate_benchmark_chart(
             f"{ov} CU  (-{saved} CU)",
             va="center",
             ha="left",
-            fontsize=8.5,
+            fontsize=8.3,
             fontweight="bold",
-            color=col_opt,
+            color="#e9d5ff" if mem_flag else col_opt,
         )
 
-    leg1 = ax1.legend(
+    ax1.legend(
         loc="lower left",
         bbox_to_anchor=(0.0, 1.01),
         ncol=2,
         frameon=False,
-        fontsize=8.5,
+        fontsize=8.3,
         labelcolor=text_primary,
         handlelength=1.4,
-        columnspacing=1.4,
+        columnspacing=1.3,
     )
 
     # ---------- PANEL 2: % CU & Bytecode Reduction ----------
     ax2.set_facecolor(bg_ax)
+    if first_mem_idx is not None and first_mem_idx > 0:
+        ax2.axhspan(first_mem_idx - 0.5, n - 0.5, facecolor="#1e1b4b", alpha=0.28, zorder=0)
+        ax2.axhline(first_mem_idx - 0.5, color="#8b5cf6", linestyle="--", linewidth=1.1, alpha=0.7, zorder=2)
+
     bars_cu = ax2.barh(
         y_pos - bar_h / 2,
         cu_pcts,
@@ -622,11 +680,18 @@ def generate_benchmark_chart(
         zorder=2,
     )
 
-    ax2.set_xlim(0, 118)
+    ax2.set_xlim(0, 122)
     ax2.set_yticks(y_pos)
-    ax2.set_yticklabels([f"#{i + 1}" for i in range(n)], fontsize=8.8, color=text_muted)
+    ax2.set_yticklabels(
+        [f"#{i + 1} {'M' if is_mem[i] else 'R'}" for i in range(n)],
+        fontsize=8.3,
+        color=text_muted,
+    )
+    for tick_lbl, mem_flag in zip(ax2.get_yticklabels(), is_mem):
+        if mem_flag:
+            tick_lbl.set_color("#c084fc")
     ax2.invert_yaxis()
-    ax2.xaxis.grid(True, linestyle="--", alpha=0.55, color=grid_col, zorder=0)
+    ax2.xaxis.grid(True, linestyle="--", alpha=0.5, color=grid_col, zorder=0)
     ax2.set_axisbelow(True)
     ax2.set_xticks([0, 20, 40, 60, 80, 100])
     ax2.set_xticklabels(["0%", "20%", "40%", "60%", "80%", "100%"], fontsize=8.8)
@@ -636,21 +701,22 @@ def generate_benchmark_chart(
         fontsize=11.0,
         fontweight="bold",
         color=text_primary,
-        pad=32,
+        pad=30,
         loc="left",
     )
 
-    lbl_bbox = dict(facecolor=bg_ax, edgecolor="none", alpha=0.82, pad=1.2)
-    for b_cu, b_sz, k in zip(bars_cu, bars_sz, kernels):
+    for b_cu, b_sz, k, mem_flag in zip(bars_cu, bars_sz, kernels, is_mem):
         cp = k["worst_case_pct_saved"]
         sp = k["size_pct_saved"]
+        row_bg = "#151830" if mem_flag else bg_ax
+        lbl_bbox = dict(facecolor=row_bg, edgecolor="none", alpha=0.86, pad=1.1)
         ax2.text(
             cp + 1.8,
             b_cu.get_y() + b_cu.get_height() / 2,
             f"-{cp:.1f}%",
             va="center",
             ha="left",
-            fontsize=8.5,
+            fontsize=8.3,
             fontweight="bold",
             color="#69f0ae",
             bbox=lbl_bbox,
@@ -662,21 +728,21 @@ def generate_benchmark_chart(
             f"-{sp:.1f}% ({k['ref_size_bytes']}→{k['opt_size_bytes']}B)",
             va="center",
             ha="left",
-            fontsize=8.1,
+            fontsize=7.9,
             color="#7dd3fc",
             bbox=lbl_bbox,
             zorder=5,
         )
 
-    leg2 = ax2.legend(
+    ax2.legend(
         loc="lower left",
         bbox_to_anchor=(0.0, 1.01),
         ncol=2,
         frameon=False,
-        fontsize=8.5,
+        fontsize=8.3,
         labelcolor=text_primary,
         handlelength=1.4,
-        columnspacing=1.4,
+        columnspacing=1.3,
     )
 
     for ax in (ax1, ax2):
@@ -687,27 +753,32 @@ def generate_benchmark_chart(
         ax.tick_params(axis="both", which="both", length=3, color=border_col)
 
     # ---------- Header & Footer ----------
+    kind_breakdown = (
+        f"{meta['register_kernels']} REG + {meta['memory_kernels']} MEMORY"
+        if meta["memory_kernels"] > 0
+        else f"{meta['total_kernels']} KERNELS"
+    )
     seal = (
-        f"VERIFIED {meta['verified_kernels']}/{meta['total_kernels']}  ·  "
-        f"0 SORRYS  ·  0 CUSTOM AXIOMS  ·  "
-        f"AGGREGATE CU: -{meta['agg_cu_pct_saved']:.1f}% ({meta['total_ref_max_cu']}→{meta['total_opt_max_cu']} CUs)  ·  "
-        f"BYTECODE: -{meta['agg_text_size_pct_saved']:.1f}% ({meta['total_ref_text_bytes']}→{meta['total_opt_text_bytes']} B)"
+        f"VERIFIED {meta['verified_kernels']}/{meta['total_kernels']} ({kind_breakdown})  ·  "
+        f"0 SORRYS  ·  0 CUSTOM AXIOMS  ·  m2.mem = m1.mem  ·  "
+        f"CU: -{meta['agg_cu_pct_saved']:.1f}% ({meta['total_ref_max_cu']}→{meta['total_opt_max_cu']})  ·  "
+        f".text: -{meta['agg_text_size_pct_saved']:.1f}%"
     )
     fig.suptitle(
-        "EUCLID OPTPROOF  //  LEAN 4 FORMALLY VERIFIED SOLANA sBPF BENCHMARKS",
-        x=0.03,
-        y=0.965,
+        "EUCLID OPTPROOF v2  //  LEAN 4 FORMALLY VERIFIED SOLANA sBPF BENCHMARKS",
+        x=0.025,
+        y=0.972,
         ha="left",
-        fontsize=14.0,
+        fontsize=13.8,
         fontweight="bold",
         color=text_primary,
     )
     fig.text(
-        0.03,
-        0.922,
+        0.025,
+        0.938,
         seal,
         ha="left",
-        fontsize=9.4,
+        fontsize=9.1,
         fontweight="bold",
         color=col_cu_pct if meta["all_verified"] else "#ff5252",
         family="DejaVu Sans Mono",
@@ -715,20 +786,20 @@ def generate_benchmark_chart(
     footer = (
         f"TCB: Lean 4 ({meta['lean_toolchain_short']}) + asymmetric-research/lean-svm ({meta['lean_svm_commit']})  |  "
         f"Pre-Fuzz Gate: {meta['total_fuzz_cases']:,} inputs passed  |  "
-        f"Total Lean Verify Time: {meta['total_verify_time_sec']:.2f}s  |  "
-        f"Universal Bit-Exact Refinement Over All 2^64 VM States"
+        f"Lean Verify: {meta['total_verify_time_sec']:.2f}s  |  "
+        f"Universal Bit-Exact Register & Account-Buffer Memory Refinement"
     )
     fig.text(
-        0.03,
-        0.018,
+        0.025,
+        0.015,
         footer,
         ha="left",
-        fontsize=8.3,
+        fontsize=8.2,
         color=text_muted,
         family="DejaVu Sans Mono",
     )
 
-    fig.subplots_adjust(left=0.195, right=0.975, top=0.815, bottom=0.10)
+    fig.subplots_adjust(left=0.205, right=0.978, top=0.845, bottom=0.085)
     fig.savefig(out_png_path, dpi=150, facecolor=bg_fig)
     plt.close(fig)
     return out_png_path
@@ -743,14 +814,14 @@ def _embed_safe_json(obj: Any) -> str:
 def generate_html_report(
     data: Dict[str, Any],
     out_html_path: Path = DEFAULT_HTML_PATH,
+    sync_docs: bool = True,
 ) -> Path:
-    """Generate the self-contained institutional dark-mode Euclid OptProof Verification Terminal."""
+    """Generate the self-contained institutional dark-mode Euclid OptProof v2 Verification Terminal."""
     out_html_path.parent.mkdir(parents=True, exist_ok=True)
     meta = data["meta"]
     kernels = data["kernels"]
     embedded_json = _embed_safe_json(data)
 
-    # Static fallback text values in initial HTML (hydrated & enhanced by JS immediately on load)
     verified_badge_text = f"VERIFIED {meta['verified_kernels']}/{meta['total_kernels']}"
     verified_badge_class = "badge-emerald" if meta["all_verified"] else "badge-crimson"
     axiom_seal_text = (
@@ -769,8 +840,12 @@ def generate_html_report(
         if meta["total_ref_elf_bytes"] > 0
         else f"-{meta['agg_text_size_pct_saved']:.1f}% .text ({meta['total_ref_text_bytes']}→{meta['total_opt_text_bytes']} B)"
     )
+    kind_kpi_sub = (
+        f"{meta['register_kernels']} Pure Reg · {meta['memory_kernels']} Memory/Account"
+        if meta["memory_kernels"] > 0
+        else "100% Lean 4 checked"
+    )
 
-    # Pre-render static kernel names & table rows in noscript-friendly SSR markup too (overwritten/wired by JS)
     ssr_kernel_titles = ", ".join(html.escape(k["kernel_id"]) for k in kernels)
 
     html_doc = f"""<!DOCTYPE html>
@@ -778,7 +853,7 @@ def generate_html_report(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Euclid OptProof — Formal Verification Terminal ({meta['verified_kernels']}/{meta['total_kernels']} Verified)</title>
+<title>Euclid OptProof v2 — Formal Verification Terminal ({meta['verified_kernels']}/{meta['total_kernels']} Verified)</title>
 <style>
   :root {{
     --bg-obsidian: #0b0f17;
@@ -798,7 +873,8 @@ def generate_html_report(
     --amber-dim: rgba(255, 179, 0, 0.12);
     --crimson: #ff5252;
     --crimson-dim: rgba(255, 82, 82, 0.12);
-    --violet: #a78bfa;
+    --violet: #c084fc;
+    --violet-dim: rgba(192, 132, 252, 0.14);
     --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Fira Code", Menlo, Monaco, Consolas, monospace;
     --radius: 10px;
@@ -814,11 +890,11 @@ def generate_html_report(
     min-height: 100vh;
     background-image:
       radial-gradient(ellipse 80% 45% at 50% -10%, rgba(0, 229, 255, 0.08), transparent 70%),
-      radial-gradient(ellipse 60% 35% at 90% 10%, rgba(0, 230, 118, 0.05), transparent 65%);
+      radial-gradient(ellipse 60% 35% at 90% 10%, rgba(192, 132, 252, 0.06), transparent 65%);
   }}
 
   .container {{
-    max-width: 1420px;
+    max-width: 1440px;
     margin: 0 auto;
     padding: 24px 28px 64px;
   }}
@@ -850,10 +926,10 @@ def generate_html_report(
   }}
 
   .brand-emblem {{
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
     border-radius: 10px;
-    background: linear-gradient(135deg, rgba(0, 229, 255, 0.16), rgba(0, 230, 118, 0.12));
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.16), rgba(192, 132, 252, 0.15));
     border: 1px solid rgba(0, 229, 255, 0.4);
     display: flex;
     align-items: center;
@@ -867,20 +943,33 @@ def generate_html_report(
     font-weight: 700;
     letter-spacing: 0.06em;
     color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }}
-  .brand-title span {{ color: var(--cyan); }}
+  .brand-title span.slash {{ color: var(--cyan); }}
+  .v2-pill {{
+    font-size: 0.68rem;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--violet-dim);
+    color: var(--violet);
+    border: 1px solid rgba(192, 132, 252, 0.45);
+    letter-spacing: 0.08em;
+  }}
   .brand-sub {{
     font-size: 0.84rem;
     color: var(--text-secondary);
     letter-spacing: 0.02em;
-    margin-top: 2px;
+    margin-top: 3px;
   }}
 
   .seal-strip {{
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
   }}
 
   .badge {{
@@ -888,10 +977,10 @@ def generate_html_report(
     align-items: center;
     gap: 7px;
     font-family: var(--font-mono);
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     font-weight: 700;
     letter-spacing: 0.05em;
-    padding: 6px 12px;
+    padding: 6px 11px;
     border-radius: 999px;
     white-space: nowrap;
   }}
@@ -905,6 +994,11 @@ def generate_html_report(
     background: var(--cyan-dim);
     color: var(--cyan);
     border: 1px solid rgba(0, 229, 255, 0.35);
+  }}
+  .badge-violet {{
+    background: var(--violet-dim);
+    color: var(--violet);
+    border: 1px solid rgba(192, 132, 252, 0.42);
   }}
   .badge-amber {{
     background: var(--amber-dim);
@@ -985,7 +1079,7 @@ def generate_html_report(
   }}
   .kpi-value {{
     font-family: var(--font-mono);
-    font-size: 1.45rem;
+    font-size: 1.42rem;
     font-weight: 700;
     color: var(--text-primary);
     line-height: 1.2;
@@ -995,7 +1089,7 @@ def generate_html_report(
   .kpi-value.amber {{ color: var(--amber); }}
   .kpi-sub {{
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.71rem;
     color: var(--text-secondary);
   }}
 
@@ -1017,6 +1111,13 @@ def generate_html_report(
     margin-bottom: 18px;
     padding-bottom: 14px;
     border-bottom: 1px solid var(--border-subtle);
+  }}
+
+  .section-controls {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
   }}
 
   .section-kicker {{
@@ -1046,12 +1147,13 @@ def generate_html_report(
     background: transparent;
     color: var(--text-secondary);
     font-family: var(--font-mono);
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 600;
-    padding: 6px 12px;
+    padding: 6px 11px;
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.15s ease;
+    white-space: nowrap;
   }}
   .seg-btn:hover {{ color: var(--text-primary); }}
   .seg-btn.active {{
@@ -1059,16 +1161,41 @@ def generate_html_report(
     color: var(--cyan);
     box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.3);
   }}
+  .seg-btn.active.mem-filter {{
+    color: var(--violet);
+    box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.42);
+  }}
+
+  /* Kind pills */
+  .kind-pill {{
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 4px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }}
+  .kind-mem {{
+    background: var(--violet-dim);
+    color: var(--violet);
+    border: 1px solid rgba(192, 132, 252, 0.42);
+  }}
+  .kind-reg {{
+    background: rgba(0, 229, 255, 0.09);
+    color: var(--cyan);
+    border: 1px solid rgba(0, 229, 255, 0.25);
+  }}
 
   /* ---------- SECTION 1: WATERFALL VISUALIZATION ---------- */
   .waterfall-legend {{
     display: flex;
     flex-wrap: wrap;
-    gap: 18px;
+    gap: 16px;
     align-items: center;
     margin-bottom: 14px;
     font-family: var(--font-mono);
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     color: var(--text-secondary);
   }}
   .legend-item {{ display: inline-flex; align-items: center; gap: 7px; }}
@@ -1082,12 +1209,12 @@ def generate_html_report(
   .waterfall-list {{
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
   }}
 
   .wf-row {{
     display: grid;
-    grid-template-columns: 270px minmax(260px, 1fr) 210px;
+    grid-template-columns: 310px minmax(260px, 1fr) 215px;
     align-items: center;
     gap: 18px;
     padding: 12px 15px;
@@ -1097,12 +1224,16 @@ def generate_html_report(
     cursor: pointer;
     transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
   }}
+  .wf-row.is-mem {{
+    border-left: 3px solid var(--violet);
+    background: rgba(24, 18, 43, 0.45);
+  }}
   .wf-row:hover {{
     border-color: rgba(0, 229, 255, 0.5);
     background: rgba(21, 30, 46, 0.85);
     transform: translateY(-1px);
   }}
-  @media (max-width: 960px) {{
+  @media (max-width: 980px) {{
     .wf-row {{ grid-template-columns: 1fr; gap: 10px; }}
   }}
 
@@ -1114,12 +1245,12 @@ def generate_html_report(
   }}
   .wf-meta-sub {{
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.71rem;
     color: var(--text-muted);
-    margin-top: 3px;
+    margin-top: 4px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
   }}
   .cat-pill {{
@@ -1127,7 +1258,7 @@ def generate_html_report(
     color: var(--text-secondary);
     padding: 1px 7px;
     border-radius: 4px;
-    font-size: 0.68rem;
+    font-size: 0.67rem;
   }}
 
   .wf-bars {{
@@ -1137,7 +1268,7 @@ def generate_html_report(
   }}
   .wf-bar-line {{
     display: grid;
-    grid-template-columns: 36px 1fr 64px;
+    grid-template-columns: 36px 1fr 66px;
     align-items: center;
     gap: 10px;
   }}
@@ -1166,8 +1297,11 @@ def generate_html_report(
   .wf-fill.opt {{
     background: linear-gradient(90deg, #00b8d4, #00e5ff);
   }}
+  .wf-fill.opt-mem {{
+    background: linear-gradient(90deg, #9333ea, #c084fc);
+  }}
   .wf-fill.bytes-ref {{
-    background: linear-gradient(90deg, #7c3aed, #a78bfa);
+    background: linear-gradient(90deg, #475569, #94a3b8);
   }}
   .wf-fill.bytes-opt {{
     background: linear-gradient(90deg, #00c853, #00e676);
@@ -1187,12 +1321,12 @@ def generate_html_report(
     align-items: flex-end;
     gap: 4px;
   }}
-  @media (max-width: 960px) {{
+  @media (max-width: 980px) {{
     .wf-stats {{ flex-direction: row; align-items: center; justify-content: space-between; }}
   }}
   .delta-pill {{
     font-family: var(--font-mono);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     font-weight: 700;
     color: var(--emerald);
     background: var(--emerald-dim);
@@ -1221,18 +1355,18 @@ def generate_html_report(
   }}
   .bench-table th {{
     text-align: left;
-    padding: 11px 13px;
+    padding: 11px 12px;
     background: var(--bg-obsidian);
     color: var(--text-muted);
     font-family: var(--font-mono);
-    font-size: 0.71rem;
+    font-size: 0.7rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     border-bottom: 1px solid var(--border-subtle);
     white-space: nowrap;
   }}
   .bench-table td {{
-    padding: 11px 13px;
+    padding: 10px 12px;
     border-bottom: 1px solid rgba(31, 45, 66, 0.65);
     font-family: var(--font-mono);
     color: var(--text-primary);
@@ -1268,31 +1402,39 @@ def generate_html_report(
     background: rgba(11, 15, 23, 0.75);
     border: 1px solid var(--border-subtle);
     border-radius: 9px;
-    padding: 10px 12px;
+    padding: 9px 11px;
     cursor: pointer;
     transition: all 0.15s ease;
     display: flex;
     flex-direction: column;
     gap: 4px;
   }}
+  .k-tab.is-mem {{
+    border-left: 3px solid rgba(192, 132, 252, 0.65);
+  }}
   .k-tab:hover {{
     border-color: rgba(0, 229, 255, 0.45);
     background: var(--bg-elevated);
   }}
   .k-tab.active {{
-    background: linear-gradient(135deg, rgba(0, 229, 255, 0.12), rgba(0, 230, 118, 0.06));
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.13), rgba(0, 230, 118, 0.06));
     border-color: var(--cyan);
     box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.25);
+  }}
+  .k-tab.active.is-mem {{
+    background: linear-gradient(135deg, rgba(192, 132, 252, 0.16), rgba(0, 229, 255, 0.08));
+    border-color: var(--violet);
+    box-shadow: 0 0 0 1px rgba(192, 132, 252, 0.35);
   }}
   .k-tab-top {{
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
   }}
   .k-tab-id {{
     font-family: var(--font-mono);
-    font-size: 0.76rem;
+    font-size: 0.73rem;
     font-weight: 700;
     color: var(--text-primary);
     overflow: hidden;
@@ -1301,13 +1443,19 @@ def generate_html_report(
   }}
   .k-tab-pct {{
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.71rem;
     font-weight: 700;
     color: var(--emerald);
     flex-shrink: 0;
   }}
+  .k-tab-bottom {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }}
   .k-tab-title {{
-    font-size: 0.75rem;
+    font-size: 0.73rem;
     color: var(--text-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1337,7 +1485,7 @@ def generate_html_report(
   .banner-desc {{
     font-size: 0.86rem;
     color: var(--text-secondary);
-    margin-top: 4px;
+    margin-top: 5px;
     max-width: 920px;
   }}
   .banner-motivation {{
@@ -1361,6 +1509,11 @@ def generate_html_report(
     background: rgba(0, 229, 255, 0.09);
     border: 1px solid rgba(0, 229, 255, 0.25);
     color: var(--cyan);
+  }}
+  .pass-chip.mem-pass {{
+    background: var(--violet-dim);
+    border-color: rgba(192, 132, 252, 0.38);
+    color: var(--violet);
   }}
 
   .digest-grid {{
@@ -1461,9 +1614,11 @@ def generate_html_report(
   /* sBPF & Lean syntax highlighting */
   .tok-pc {{ color: #475569; user-select: none; margin-right: 10px; }}
   .tok-op {{ color: #00e5ff; font-weight: 600; }}
+  .tok-memop {{ color: #c084fc; font-weight: 700; }}
+  .tok-memref {{ color: #fcd34d; }}
   .tok-jmp {{ color: #ffb300; font-weight: 600; }}
   .tok-exit {{ color: #00e676; font-weight: 700; }}
-  .tok-reg {{ color: #c4b5fd; }}
+  .tok-reg {{ color: #93c5fd; }}
   .tok-num {{ color: #fda4af; }}
   .tok-kw {{ color: #00e5ff; font-weight: 600; }}
   .tok-tac {{ color: #00e676; font-weight: 600; }}
@@ -1526,7 +1681,7 @@ def generate_html_report(
     color: var(--emerald);
   }}
   .lean-source-wrap {{
-    max-height: 460px;
+    max-height: 480px;
     overflow: auto;
     padding: 14px 16px;
     font-family: var(--font-mono);
@@ -1594,10 +1749,14 @@ def generate_html_report(
     border: 1px solid var(--border-subtle);
     border-radius: 5px;
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: 0.69rem;
     padding: 3px 8px;
     cursor: pointer;
     transition: all 0.14s ease;
+  }}
+  .preset-btn.mem-preset {{
+    border-color: rgba(192, 132, 252, 0.35);
+    color: #d8b4fe;
   }}
   .preset-btn:hover, .preset-btn.active {{
     color: var(--cyan);
@@ -1761,8 +1920,8 @@ def generate_html_report(
           </svg>
         </div>
         <div>
-          <div class="brand-title">EUCLID <span>//</span> OPTPROOF</div>
-          <div class="brand-sub">Proof-Carrying Solana sBPF Superoptimizer &amp; Formal Verification Terminal</div>
+          <div class="brand-title">EUCLID <span class="slash">//</span> OPTPROOF <span class="v2-pill">v2 · MEMORY + REG</span></div>
+          <div class="brand-sub">Proof-Carrying Solana sBPF Superoptimizer — Pure Register &amp; Pinocchio/Anchor Account-Buffer Memory Verification</div>
         </div>
       </div>
 
@@ -1774,8 +1933,8 @@ def generate_html_report(
         <span class="badge {axiom_seal_class}" id="hdr-axiom-seal">
           {html.escape(axiom_seal_text)}
         </span>
-        <span class="badge badge-neutral">
-          2&#x2076;&#x2074; UNIVERSAL REFINEMENT
+        <span class="badge badge-violet" id="hdr-mem-seal">
+          m&#x2082;.mem = m&#x2081;.mem BYTE-EXACT
         </span>
       </div>
     </div>
@@ -1784,6 +1943,7 @@ def generate_html_report(
       <div class="toolchain-items">
         <span>Lean 4 Toolchain: <code id="hdr-toolchain">{html.escape(meta['lean_toolchain_short'])}</code></span>
         <span>VM Spec: <strong>asymmetric-research/lean-svm</strong> @ <code id="hdr-commit">{html.escape(meta['lean_svm_commit'])}</code></span>
+        <span>Suite Split: <code>{meta['register_kernels']} Pure Register</code> + <code>{meta['memory_kernels']} Memory/Account</code></span>
         <span>Compiler Mode: <code>warningAsError = true</code></span>
       </div>
       <div>Generated: <span id="hdr-timestamp">{html.escape(meta['generated_utc'])}</span></div>
@@ -1793,7 +1953,7 @@ def generate_html_report(
       <div class="kpi-card">
         <div class="kpi-label">Verified Kernels</div>
         <div class="kpi-value emerald" id="kpi-verified">{meta['verified_kernels']} / {meta['total_kernels']}</div>
-        <div class="kpi-sub">100% Lean 4 checked</div>
+        <div class="kpi-sub">{html.escape(kind_kpi_sub)}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Aggregate CU Savings</div>
@@ -1813,7 +1973,7 @@ def generate_html_report(
       <div class="kpi-card">
         <div class="kpi-label">Pre-Fuzz Coverage</div>
         <div class="kpi-value amber" id="kpi-fuzz">{meta['total_fuzz_cases']:,}</div>
-        <div class="kpi-sub">Randomized + boundary tests</div>
+        <div class="kpi-sub">Register + account-buffer fuzz</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Lean 4 Verify Time</div>
@@ -1830,17 +1990,25 @@ def generate_html_report(
         <div class="section-kicker">Section 01 // Quantitative Benchmark Waterfall</div>
         <h2 class="section-title">Verified Worst-Case CU Savings &amp; Bytecode Compression Across All {meta['total_kernels']} Kernels</h2>
       </div>
-      <div class="segmented" role="tablist" aria-label="Waterfall View Mode">
-        <button class="seg-btn active" data-wf-mode="cu" type="button">Worst-Case CUs</button>
-        <button class="seg-btn" data-wf-mode="bytes" type="button">Bytecode Size</button>
-        <button class="seg-btn" data-wf-mode="table" type="button">Matrix Table</button>
+      <div class="section-controls">
+        <div class="segmented" role="tablist" aria-label="Kernel Class Filter">
+          <button class="seg-btn active" data-kind-filter="all" type="button">All ({meta['total_kernels']})</button>
+          <button class="seg-btn mem-filter" data-kind-filter="memory" type="button">Memory + Account ({meta['memory_kernels']})</button>
+          <button class="seg-btn" data-kind-filter="register" type="button">Pure Register ({meta['register_kernels']})</button>
+        </div>
+        <div class="segmented" role="tablist" aria-label="Waterfall View Mode">
+          <button class="seg-btn active" data-wf-mode="cu" type="button">Worst-Case CUs</button>
+          <button class="seg-btn" data-wf-mode="bytes" type="button">Bytecode Size</button>
+          <button class="seg-btn" data-wf-mode="table" type="button">Matrix Table</button>
+        </div>
       </div>
     </div>
 
     <div class="waterfall-legend" id="wf-legend">
       <span class="legend-item"><span class="legend-swatch" style="background:#ffb300;"></span> Reference sBPF (Worst-Case)</span>
-      <span class="legend-item"><span class="legend-swatch" style="background:#00e5ff;"></span> Lean-Verified Optimized sBPF</span>
-      <span class="legend-item" style="margin-left:auto;color:var(--text-muted);">Click any kernel row to open its Lean 4 proof &amp; disassembly below ↓</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#00e5ff;"></span> Verified Optimized (Pure Register)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#c084fc;"></span> Verified Optimized (Memory + Account Buffer)</span>
+      <span class="legend-item" style="margin-left:auto;color:var(--text-muted);">Click any kernel row to inspect its Lean 4 proof &amp; disassembly ↓</span>
     </div>
 
     <div class="waterfall-list" id="wf-container"></div>
@@ -1851,6 +2019,7 @@ def generate_html_report(
           <tr>
             <th>#</th>
             <th>Solana Hot-Path Kernel</th>
+            <th>Class</th>
             <th>Category</th>
             <th class="num-right">Ref CU</th>
             <th class="num-right">Opt CU</th>
@@ -1872,9 +2041,16 @@ def generate_html_report(
         <div class="section-kicker">Section 02 // Machine-Checkable Proof Certificate &amp; sBPF Disassembly</div>
         <h2 class="section-title">Interactive Proof Certificate &amp; Side-by-Side Disassembly Inspector</h2>
       </div>
-      <div class="segmented" role="tablist" aria-label="Disassembly Display Format">
-        <button class="seg-btn active" data-asm-mode="asm" type="button">sBPF Assembly</button>
-        <button class="seg-btn" data-asm-mode="hex" type="button">64-bit Machine Words</button>
+      <div class="section-controls">
+        <div class="segmented" role="tablist" aria-label="Inspector Kernel Filter">
+          <button class="seg-btn active" data-insp-filter="all" type="button">All ({meta['total_kernels']})</button>
+          <button class="seg-btn mem-filter" data-insp-filter="memory" type="button">Memory + Account ({meta['memory_kernels']})</button>
+          <button class="seg-btn" data-insp-filter="register" type="button">Pure Register ({meta['register_kernels']})</button>
+        </div>
+        <div class="segmented" role="tablist" aria-label="Disassembly Display Format">
+          <button class="seg-btn active" data-asm-mode="asm" type="button">sBPF Assembly</button>
+          <button class="seg-btn" data-asm-mode="hex" type="button">64-bit Machine Words</button>
+        </div>
       </div>
     </div>
 
@@ -1909,6 +2085,7 @@ def generate_html_report(
         <div style="display:flex;flex-direction:column;gap:8px;max-width:100%;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
             <span class="badge badge-emerald" id="cert-status-badge">LEAN 4 KERNEL VERIFIED</span>
+            <span class="badge badge-violet" id="cert-mem-badge">m&#x2082;.mem = m&#x2081;.mem</span>
             <span class="badge badge-cyan" id="cert-fuzz-badge">10,000-INPUT PRE-FUZZ PASSED</span>
             <span class="badge badge-neutral" id="cert-time-badge">0.00s</span>
           </div>
@@ -2022,7 +2199,7 @@ def generate_html_report(
           <div class="roi-card-label">Audit-Zero Optimization Economics</div>
           <div class="roi-card-sub" style="line-height:1.6;color:var(--text-secondary);">
             Formula: <code style="color:var(--cyan);">Annual SOL = (Daily_IX × CU_Saved × 365 × PriorityFee_µL) ÷ 10¹⁵</code>.<br>
-            Unlike hand-tuned assembly rewrites that trigger $80k–$250k re-audits, every Euclid OptProof optimization ships with a machine-checked Lean 4 refinement certificate proving identical return values &amp; memory across all 2&#x2076;&#x2074; inputs.
+            Unlike hand-tuned assembly rewrites that trigger $80k–$250k re-audits, every Euclid OptProof v2 optimization ships with a machine-checked Lean 4 refinement certificate proving identical return registers <em>and</em> byte-for-byte identical Solana account memory across all 2&#x2076;&#x2074; inputs.
           </div>
         </div>
       </div>
@@ -2034,7 +2211,7 @@ def generate_html_report(
     <div class="section-head">
       <div>
         <div class="section-kicker">Section 04 // Architecture &amp; Trusted Computing Base</div>
-        <h2 class="section-title">How Euclid OptProof Works — Zero-Trust Search, Minimal Mathematical TCB</h2>
+        <h2 class="section-title">How Euclid OptProof v2 Works — Zero-Trust Search, Minimal Mathematical TCB</h2>
       </div>
       <span class="badge badge-emerald">OPTIMIZER OUTSIDE TCB</span>
     </div>
@@ -2046,7 +2223,7 @@ def generate_html_report(
           <span class="trust-pill trust-untrusted">INPUT</span>
         </div>
         <div class="pipe-title">Rust / Anchor / Pinocchio .so</div>
-        <div class="pipe-desc">Extracts executable sBPF v0 <code>.text</code> bytecode from standard Solana ELF64 shared objects and hashes the input binary with SHA-256.</div>
+        <div class="pipe-desc">Extracts executable sBPF v0 <code>.text</code> bytecode (ALU, JMP, <code>ldxdw</code>/<code>stxdw</code> memory ops) from Solana ELF64 shared objects and hashes via SHA-256.</div>
       </div>
 
       <div class="pipe-stage">
@@ -2054,8 +2231,8 @@ def generate_html_report(
           <span style="color:var(--text-muted);">STAGE 02</span>
           <span class="trust-pill trust-untrusted">UNTRUSTED</span>
         </div>
-        <div class="pipe-title">Multi-Pass sBPF Superoptimizer</div>
-        <div class="pipe-desc">Applies branchless idiom lowering, power-of-2 strength reduction, algebraic folding, copy propagation, and dead-register elimination.</div>
+        <div class="pipe-title">Memory-Aware sBPF Superoptimizer</div>
+        <div class="pipe-desc">Applies redundant-load elimination, store-to-load forwarding, dead-store elimination, branchless lowering, strength reduction, and DCE.</div>
       </div>
 
       <div class="pipe-stage">
@@ -2063,8 +2240,8 @@ def generate_html_report(
           <span style="color:var(--text-muted);">STAGE 03</span>
           <span class="trust-pill trust-untrusted">PRE-FILTER</span>
         </div>
-        <div class="pipe-title">10k-Input Fuzz Gate</div>
-        <div class="pipe-desc">Executes reference and candidate bytecode across 10,000 boundary (<code>0</code>, <code>2⁶⁴-1</code>, powers of 2) and random register states in &lt;5ms.</div>
+        <div class="pipe-title">10k-Input Register + Memory Fuzz Gate</div>
+        <div class="pipe-desc">Executes ref &amp; opt bytecode across 10,000+ boundary registers and Solana input account buffers (<code>0x400000000</code>), checking <code>r0</code> and byte-exact <code>mem_out</code>.</div>
       </div>
 
       <div class="pipe-stage tcb">
@@ -2073,7 +2250,7 @@ def generate_html_report(
           <span class="trust-pill trust-tcb">TRUSTED TCB</span>
         </div>
         <div class="pipe-title">Lean 4 + Firedancer-Matched lean-svm</div>
-        <div class="pipe-desc">Synthesizes &amp; compiles <code>Svm.Refines AtEntry refProg optProg</code> via <code>bv_decide</code> with <code>warningAsError = true</code> and strict <code>#print axioms</code> audit.</div>
+        <div class="pipe-desc">Synthesizes &amp; checks <code>Svm.Refines AtEntry</code> / <code>Svm.Refines (AccountBufAt n)</code> via <code>bv_decide</code> + zero-sorry memory slot lemmas and strict <code>#print axioms</code> audit.</div>
       </div>
 
       <div class="pipe-stage">
@@ -2082,20 +2259,20 @@ def generate_html_report(
           <span class="trust-pill trust-out">DELIVERABLE</span>
         </div>
         <div class="pipe-title">Proof-Carrying .so + Certificate</div>
-        <div class="pipe-desc">Emits the optimized ELF64 <code>.so</code> binary, standalone <code>.lean</code> formal proof, and SHA-256 JSON certificate independently checkable via <code>lake build</code>.</div>
+        <div class="pipe-desc">Emits the verified ELF64 <code>.so</code> binary, standalone <code>.lean</code> formal proof, and SHA-256 JSON certificate independently checkable via <code>lake build</code>.</div>
       </div>
     </div>
 
     <div class="tcb-callout">
       <div>
-        <strong>Soundness Guarantee:</strong> Because the superoptimizer is strictly <em>outside</em> the Trusted Computing Base, any bug or off-by-one wraparound error in a rewrite pass is mathematically rejected by Lean 4's kernel — an unsound optimization can <strong>never</strong> receive a valid certificate.
+        <strong>Soundness &amp; Anti-Corruption Guarantee:</strong> Because the superoptimizer is strictly <em>outside</em> the Trusted Computing Base, any arithmetic wraparound bug or memory-offset corruption (wrong account byte written) is mathematically rejected by Lean 4's kernel — an unsound optimization can <strong>never</strong> receive a valid certificate.
       </div>
       <span class="badge badge-neutral">Reproduce: lake build EuclidOptProof</span>
     </div>
   </section>
 
   <footer class="footer">
-    Euclid OptProof Formal Verification Terminal &middot; Backed by Lean 4 ({html.escape(meta['lean_toolchain_short'])}) &amp; asymmetric-research/lean-svm ({html.escape(meta['lean_svm_commit'])}) &middot; Self-Contained Offline Audit Artifact
+    Euclid OptProof v2 Formal Verification Terminal &middot; Backed by Lean 4 ({html.escape(meta['lean_toolchain_short'])}) &amp; asymmetric-research/lean-svm ({html.escape(meta['lean_svm_commit'])}) &middot; Self-Contained Offline Audit Artifact
   </footer>
 </div>
 
@@ -2111,6 +2288,8 @@ def generate_html_report(
 
   let state = {{
     wfMode: "cu",
+    wfKindFilter: "all",
+    inspKindFilter: "all",
     asmMode: "asm",
     selectedIdx: 0,
     leanCollapsed: false
@@ -2127,6 +2306,29 @@ def generate_html_report(
   function num(v, fallback) {{
     const n = Number(v);
     return Number.isFinite(n) ? n : (fallback || 0);
+  }}
+
+  function isMemoryKernel(k) {{
+    return k && k.kernel_kind === "memory";
+  }}
+
+  function kindBadgeHtml(k, compact) {{
+    if (isMemoryKernel(k)) {{
+      const txt = compact ? ("MEM " + num(k.mem_size, 32) + "B") : ("MEMORY + ACCOUNT (" + num(k.mem_size, 32) + "B)");
+      return '<span class="kind-pill kind-mem">' + esc(txt) + "</span>";
+    }}
+    return '<span class="kind-pill kind-reg">' + (compact ? "REG" : "PURE REGISTER") + "</span>";
+  }}
+
+  function filteredIndices(filterMode) {{
+    const out = [];
+    for (let i = 0; i < KERNELS.length; i++) {{
+      const k = KERNELS[i];
+      if (filterMode === "all") out.push(i);
+      else if (filterMode === "memory" && isMemoryKernel(k)) out.push(i);
+      else if (filterMode === "register" && !isMemoryKernel(k)) out.push(i);
+    }}
+    return out;
   }}
 
   function fmtCompact(n) {{
@@ -2163,11 +2365,13 @@ def generate_html_report(
         body = m[2];
       }}
       const safe = esc(body)
+        .replace(/(\\[r(?:10|[0-9])(?:[+-]\\d+)?\\])/g, '<span class="tok-memref">$1</span>')
         .replace(/\\b(exit)\\b/g, '<span class="tok-exit">$1</span>')
+        .replace(/\\b(ldxb|ldxh|ldxw|ldxdw|stxb|stxh|stxw|stxdw|stb|sth|stw|stdw)\\b/g, '<span class="tok-memop">$1</span>')
         .replace(/\\b(jeq|jne|jgt|jge|jlt|jle|jset|ja|call)\\b/g, '<span class="tok-jmp">$1</span>')
-        .replace(/\\b(mov64|add64|sub64|mul64|div64|mod64|and64|or64|xor64|lsh64|rsh64|arsh64|neg64|mov32|add32|sub32|lddw)\\b/g, '<span class="tok-op">$1</span>')
+        .replace(/\\b(mov64|add64|sub64|mul64|div64|mod64|and64|or64|xor64|lsh64|rsh64|arsh64|neg64|mov32|add32|sub32|neg32|lddw)\\b/g, '<span class="tok-op">$1</span>')
         .replace(/\\b(r10|r[0-9])\\b/g, '<span class="tok-reg">$1</span>')
-        .replace(/(?<![a-zA-Z0-9_])([+-]?0x[0-9a-fA-F]+|[+-]?\\d+)(?![a-zA-Z0-9_])/g, '<span class="tok-num">$1</span>');
+        .replace(/(?<![a-zA-Z0-9_\\[])([+-]?0x[0-9a-fA-F]+|[+-]?\\d+)(?![a-zA-Z0-9_\\]])/g, '<span class="tok-num">$1</span>');
       return prefix + safe;
     }}).join("\\n");
   }}
@@ -2195,8 +2399,8 @@ def generate_html_report(
       let cmtPart = cmtIdx >= 0 ? line.slice(cmtIdx) : "";
       let out = esc(codePart)
         .replace(/\\b(import|namespace|end|open|def|theorem|by|case|have|let|fun|if|then|else|match|with)\\b/g, '<span class="tok-kw">$1</span>')
-        .replace(/\\b(bv_decide|sbpf_next|sbpf_exit|simp|omega|decide|obtain|refine|by_cases|rfl|exact|intro)\\b/g, '<span class="tok-tac">$1</span>')
-        .replace(/\\b(Program|Machine|AtEntry|Refines|ExitsIn|U64|Svm)\\b/g, '<span class="tok-type">$1</span>')
+        .replace(/\\b(bv_decide|sbpf_next|sbpf_exit|sbpf_mem_step|sbpf_mem_norm|sbpf_mem_eq|sbpf_buf_eq|simp|omega|decide|obtain|refine|by_cases|rfl|exact|intro|rw|try)\\b/g, '<span class="tok-tac">$1</span>')
+        .replace(/\\b(Program|Machine|AtEntry|AccountBufAt|Refines|ExitsIn|U64|Svm|loadLE64|storeLE64|inputRegionStart)\\b/g, '<span class="tok-type">$1</span>')
         .replace(/(?<![a-zA-Z0-9_])(0x[0-9a-fA-F]+)(?![a-zA-Z0-9_])/g, '<span class="tok-num">$1</span>');
       if (cmtPart) {{
         out += '<span class="tok-cmt">' + esc(cmtPart) + "</span>";
@@ -2221,20 +2425,23 @@ def generate_html_report(
     const wfLegend = document.getElementById("wf-legend");
     const tblWrap = document.getElementById("wf-table-wrap");
     const tblBody = document.getElementById("wf-table-body");
+    const visible = filteredIndices(state.wfKindFilter);
 
     if (state.wfMode === "table") {{
       wfCont.classList.add("hidden");
       wfLegend.classList.add("hidden");
       tblWrap.classList.remove("hidden");
 
-      tblBody.innerHTML = KERNELS.map(function (k, idx) {{
+      tblBody.innerHTML = visible.map(function (idx) {{
+        const k = KERNELS[idx];
         const statusBadge = k.verified
           ? '<span class="badge badge-emerald" style="padding:2px 8px;font-size:0.68rem;">VERIFIED</span>'
           : '<span class="badge badge-crimson" style="padding:2px 8px;font-size:0.68rem;">FAILED</span>';
         return (
           '<tr data-kidx="' + idx + '">' +
           "<td>" + String(idx + 1).padStart(2, "0") + "</td>" +
-          '<td class="name-cell"><strong>' + esc(k.title) + '</strong><br><span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--text-muted);">' + esc(k.kernel_id) + "</span></td>" +
+          '<td class="name-cell"><strong>' + esc(k.title) + '</strong><br><span style="font-family:var(--font-mono);font-size:0.71rem;color:var(--text-muted);">' + esc(k.kernel_id) + "</span></td>" +
+          "<td>" + kindBadgeHtml(k, true) + "</td>" +
           '<td><span class="cat-pill">' + esc(k.category) + "</span></td>" +
           '<td class="num-right amber">' + num(k.ref_max_cu) + "</td>" +
           '<td class="num-right cyan">' + num(k.opt_max_cu) + "</td>" +
@@ -2267,14 +2474,17 @@ def generate_html_report(
     );
 
     wfLegend.innerHTML = isBytes
-      ? '<span class="legend-item"><span class="legend-swatch" style="background:#a78bfa;"></span> Reference .text Bytecode (Bytes)</span>' +
+      ? '<span class="legend-item"><span class="legend-swatch" style="background:#94a3b8;"></span> Reference .text Bytecode (Bytes)</span>' +
         '<span class="legend-item"><span class="legend-swatch" style="background:#00e676;"></span> Optimized .text Bytecode (Bytes)</span>' +
         '<span class="legend-item" style="margin-left:auto;color:var(--text-muted);">Click any kernel row to inspect its formal proof ↓</span>'
       : '<span class="legend-item"><span class="legend-swatch" style="background:#ffb300;"></span> Reference sBPF (Worst-Case CU)</span>' +
-        '<span class="legend-item"><span class="legend-swatch" style="background:#00e5ff;"></span> Lean-Verified Optimized sBPF (Exact CU)</span>' +
+        '<span class="legend-item"><span class="legend-swatch" style="background:#00e5ff;"></span> Verified Optimized (Pure Register)</span>' +
+        '<span class="legend-item"><span class="legend-swatch" style="background:#c084fc;"></span> Verified Optimized (Memory + Account Buffer)</span>' +
         '<span class="legend-item" style="margin-left:auto;color:var(--text-muted);">Click any kernel row to inspect its formal proof ↓</span>';
 
-    wfCont.innerHTML = KERNELS.map(function (k, idx) {{
+    wfCont.innerHTML = visible.map(function (idx) {{
+      const k = KERNELS[idx];
+      const mem = isMemoryKernel(k);
       const refV = isBytes ? num(k.ref_size_bytes) : num(k.ref_max_cu);
       const optV = isBytes ? num(k.opt_size_bytes) : num(k.opt_max_cu);
       const pct = isBytes ? num(k.size_pct_saved) : num(k.worst_case_pct_saved);
@@ -2283,16 +2493,18 @@ def generate_html_report(
       const unit = isBytes ? "B" : "CU";
       const savedV = Math.max(0, refV - optV);
       const refCls = isBytes ? "bytes-ref" : "ref";
-      const optCls = isBytes ? "bytes-opt" : "opt";
+      const optCls = isBytes ? "bytes-opt" : (mem ? "opt-mem" : "opt");
+      const optValColor = isBytes ? "var(--emerald)" : (mem ? "var(--violet)" : "var(--cyan)");
       const subText = isBytes
         ? (num(k.ref_instr_count) + " → " + num(k.opt_instr_count) + " instrs (-" + savedV + " B)")
         : ("-" + savedV + " CUs  ·  " + num(k.ref_size_bytes) + "→" + num(k.opt_size_bytes) + " B");
 
       return (
-        '<div class="wf-row" data-kidx="' + idx + '">' +
+        '<div class="wf-row' + (mem ? " is-mem" : "") + '" data-kidx="' + idx + '">' +
           '<div>' +
             '<div class="wf-meta-title">' + esc(k.title) + "</div>" +
             '<div class="wf-meta-sub">' +
+              kindBadgeHtml(k, true) +
               '<span>' + esc(k.kernel_id) + "</span>" +
               '<span class="cat-pill">' + esc(k.category) + "</span>" +
             "</div>" +
@@ -2306,7 +2518,7 @@ def generate_html_report(
             '<div class="wf-bar-line">' +
               '<span class="wf-bar-tag">OPT</span>' +
               '<div class="wf-track"><div class="wf-fill ' + optCls + '" style="width:' + optW.toFixed(1) + '%"></div></div>' +
-              '<span class="wf-bar-num" style="color:var(--cyan);">' + optV + " " + unit + "</span>" +
+              '<span class="wf-bar-num" style="color:' + optValColor + ';">' + optV + " " + unit + "</span>" +
             "</div>" +
           "</div>" +
           '<div class="wf-stats">' +
@@ -2327,15 +2539,25 @@ def generate_html_report(
   /* ---------- RENDER SECTION 2: KERNEL INSPECTOR ---------- */
   function renderTabs() {{
     const tabsEl = document.getElementById("kernel-tabs");
-    tabsEl.innerHTML = KERNELS.map(function (k, idx) {{
+    const visible = filteredIndices(state.inspKindFilter);
+    if (visible.length && visible.indexOf(state.selectedIdx) === -1) {{
+      state.selectedIdx = visible[0];
+    }}
+
+    tabsEl.innerHTML = visible.map(function (idx) {{
+      const k = KERNELS[idx];
+      const mem = isMemoryKernel(k);
       const active = idx === state.selectedIdx ? " active" : "";
       return (
-        '<button type="button" class="k-tab' + active + '" data-kidx="' + idx + '">' +
+        '<button type="button" class="k-tab' + active + (mem ? " is-mem" : "") + '" data-kidx="' + idx + '">' +
           '<div class="k-tab-top">' +
             '<span class="k-tab-id">' + String(idx + 1).padStart(2, "0") + ". " + esc(k.kernel_id) + "</span>" +
             '<span class="k-tab-pct">-' + num(k.worst_case_pct_saved).toFixed(1) + "%</span>" +
           "</div>" +
-          '<div class="k-tab-title">' + esc(k.title) + "</div>" +
+          '<div class="k-tab-bottom">' +
+            '<span class="k-tab-title">' + esc(k.title) + "</span>" +
+            kindBadgeHtml(k, true) +
+          "</div>" +
         "</button>"
       );
     }}).join("");
@@ -2350,9 +2572,13 @@ def generate_html_report(
   function renderInspector() {{
     if (!KERNELS.length) return;
     const k = KERNELS[state.selectedIdx] || KERNELS[0];
+    const mem = isMemoryKernel(k);
 
     const passesHtml = (k.passes_applied && k.passes_applied.length)
-      ? k.passes_applied.map(function (p) {{ return '<span class="pass-chip">' + esc(p) + "</span>"; }}).join("")
+      ? k.passes_applied.map(function (p) {{
+          const isMemPass = /(load|store|mem|forward)/i.test(p);
+          return '<span class="pass-chip' + (isMemPass ? " mem-pass" : "") + '">' + esc(p) + "</span>";
+        }}).join("")
       : '<span class="pass-chip">identity</span>';
 
     const refDigest = k.ref_elf_sha256 || k.ref_sha256 || "n/a";
@@ -2367,12 +2593,13 @@ def generate_html_report(
     document.getElementById("inspector-banner").innerHTML =
       '<div class="banner-top">' +
         '<div>' +
-          '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+          '<div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;">' +
             '<span class="banner-title">' + esc(k.title) + "</span>" +
+            kindBadgeHtml(k, false) +
             '<span class="cat-pill">' + esc(k.category) + "</span>" +
           "</div>" +
           '<div class="banner-desc">' + esc(k.description) + "</div>" +
-          (k.rust_motivation ? '<div class="banner-motivation">Rust/Anchor Impact: ' + esc(k.rust_motivation) + "</div>" : "") +
+          (k.rust_motivation ? '<div class="banner-motivation">Rust / Pinocchio / Anchor Impact: ' + esc(k.rust_motivation) + "</div>" : "") +
         "</div>" +
         '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">' +
           '<span class="delta-pill">-' + num(k.worst_case_cu_saved) + " CUs (-" + num(k.worst_case_pct_saved).toFixed(1) + "%)</span>" +
@@ -2415,14 +2642,26 @@ def generate_html_report(
     statusBadge.className = "badge " + (k.verified ? "badge-emerald" : "badge-crimson");
     statusBadge.textContent = k.verified ? "LEAN 4 KERNEL VERIFIED" : "VERIFICATION FAILED";
 
+    const memBadge = document.getElementById("cert-mem-badge");
+    if (mem) {{
+      memBadge.className = "badge badge-violet";
+      memBadge.textContent = "m₂.mem = m₁.mem BYTE-EXACT (" + num(k.mem_size, 32) + "B ACCOUNT BUF)";
+    }} else {{
+      memBadge.className = "badge badge-neutral";
+      memBadge.textContent = "m₂.mem = m₁.mem (PURE REGISTER)";
+    }}
+
     document.getElementById("cert-fuzz-badge").textContent =
       num(k.fuzz_cases_passed).toLocaleString("en-US") + "-INPUT PRE-FUZZ PASSED";
     document.getElementById("cert-time-badge").textContent =
       "Verified in " + num(k.verification_time_sec).toFixed(3) + "s";
 
+    const precondHtml = mem
+      ? ('(<span style="color:var(--violet);">AccountBufAt</span> ' + num(k.mem_size, 32) + ")")
+      : "AtEntry";
     document.getElementById("cert-theorem-sig").innerHTML =
       '<span class="kw">theorem</span> <span class="thm">' + esc(k.lean_theorem || (k.kernel_id + "_refines")) +
-      '</span> : <span style="color:var(--amber);">Svm.Refines</span> AtEntry refProg optProg';
+      '</span> : <span style="color:var(--amber);">Svm.Refines</span> ' + precondHtml + " refProg optProg";
 
     const axList = Array.isArray(k.axioms_used) ? k.axioms_used : [];
     const axHtml = axList.length
@@ -2445,6 +2684,13 @@ def generate_html_report(
 
   function selectKernel(idx, scrollToInspector) {{
     if (idx < 0 || idx >= KERNELS.length) return;
+    // If current inspector filter hides the clicked kernel, reset inspector filter to all
+    const k = KERNELS[idx];
+    if (state.inspKindFilter === "memory" && !isMemoryKernel(k)) {{
+      setInspFilter("all");
+    }} else if (state.inspKindFilter === "register" && isMemoryKernel(k)) {{
+      setInspFilter("all");
+    }}
     state.selectedIdx = idx;
     renderTabs();
     renderInspector();
@@ -2454,6 +2700,13 @@ def generate_html_report(
     }}
   }}
 
+  function setInspFilter(val) {{
+    state.inspKindFilter = val;
+    document.querySelectorAll("[data-insp-filter]").forEach(function (b) {{
+      b.classList.toggle("active", b.getAttribute("data-insp-filter") === val);
+    }});
+  }}
+
   /* ---------- SECTION 3: INTERACTIVE ROI CALCULATOR ---------- */
   function initRoiCalculator() {{
     const slIx = document.getElementById("sl-daily-ix");
@@ -2461,15 +2714,16 @@ def generate_html_report(
     const slSol = document.getElementById("sl-sol-price");
     const slCu = document.getElementById("sl-cu-saved");
 
-    // Populate kernel quick-select pills for CU saved
     const presetWrap = document.getElementById("roi-kernel-presets");
-    const avgCu = Math.max(1, Math.round(num(META.avg_cu_saved, 5)));
+    const avgCu = Math.max(1, Math.round(num(META.avg_cu_saved, 6)));
     let pillsHtml = '<button class="preset-btn active" data-val="' + avgCu + '" type="button">Suite Avg (' + num(META.avg_cu_saved, avgCu).toFixed(1) + " CU)</button>";
     KERNELS.forEach(function (k) {{
-      pillsHtml += '<button class="preset-btn" data-val="' + num(k.worst_case_cu_saved, 1) + '" type="button">' + esc(k.kernel_id) + " (" + num(k.worst_case_cu_saved) + " CU)</button>";
+      const cls = isMemoryKernel(k) ? "preset-btn mem-preset" : "preset-btn";
+      const prefix = isMemoryKernel(k) ? "[MEM] " : "";
+      pillsHtml += '<button class="' + cls + '" data-val="' + num(k.worst_case_cu_saved, 1) + '" type="button">' + prefix + esc(k.kernel_id) + " (" + num(k.worst_case_cu_saved) + " CU)</button>";
     }});
-    pillsHtml += '<button class="preset-btn" data-val="40" type="button">Loop ×8 (40 CU)</button>';
-    pillsHtml += '<button class="preset-btn" data-val="120" type="button">Multi-Kernel (120 CU)</button>';
+    pillsHtml += '<button class="preset-btn" data-val="50" type="button">Loop ×8 (50 CU)</button>';
+    pillsHtml += '<button class="preset-btn" data-val="150" type="button">Multi-Kernel (150 CU)</button>';
     presetWrap.innerHTML = pillsHtml;
     presetWrap.setAttribute("data-target", "sl-cu-saved");
 
@@ -2487,7 +2741,7 @@ def generate_html_report(
 
       const dailyCUs = dailyIx * cuSaved;
       const annualCUs = dailyCUs * 365;
-      const dailyBlocks = dailyCUs / 48e6; // 48M CU per Solana block
+      const dailyBlocks = dailyCUs / 48e6;
       const dailySol = (dailyCUs * feeMicroLamports) / 1e15;
       const annualSol = dailySol * 365;
       const dailyUsd = dailySol * solPrice;
@@ -2543,6 +2797,24 @@ def generate_html_report(
     }});
   }});
 
+  document.querySelectorAll("[data-kind-filter]").forEach(function (btn) {{
+    btn.addEventListener("click", function () {{
+      state.wfKindFilter = btn.getAttribute("data-kind-filter");
+      document.querySelectorAll("[data-kind-filter]").forEach(function (b) {{
+        b.classList.toggle("active", b === btn);
+      }});
+      renderWaterfall();
+    }});
+  }});
+
+  document.querySelectorAll("[data-insp-filter]").forEach(function (btn) {{
+    btn.addEventListener("click", function () {{
+      setInspFilter(btn.getAttribute("data-insp-filter"));
+      renderTabs();
+      renderInspector();
+    }});
+  }});
+
   document.querySelectorAll("[data-asm-mode]").forEach(function (btn) {{
     btn.addEventListener("click", function () {{
       state.asmMode = btn.getAttribute("data-asm-mode");
@@ -2582,6 +2854,14 @@ def generate_html_report(
 </html>
 """
     out_html_path.write_text(html_doc, encoding="utf-8")
+
+    if sync_docs:
+        DOCS_DIR.mkdir(parents=True, exist_ok=True)
+        DEFAULT_DOCS_HTML_PATH.write_text(html_doc, encoding="utf-8")
+        nojekyll = DOCS_DIR / ".nojekyll"
+        if not nojekyll.exists():
+            nojekyll.write_text("", encoding="utf-8")
+
     return out_html_path
 
 
@@ -2591,18 +2871,12 @@ def build_dashboard(
     out_html_path: Path = DEFAULT_HTML_PATH,
     out_png_path: Path = DEFAULT_PNG_PATH,
     charts_only: bool = False,
+    sync_docs: bool = True,
 ) -> Dict[str, Any]:
-    """Build the Euclid OptProof HTML terminal and high-res benchmark chart PNG."""
+    """Build the Euclid OptProof v2 HTML terminal, synced docs mirror, and benchmark PNG."""
     data = load_dashboard_data(summary_path=summary_path, certs_dir=certs_dir)
     if not charts_only:
-        generate_html_report(data, out_html_path=out_html_path)
-        if out_html_path.resolve() == DEFAULT_HTML_PATH.resolve():
-            docs_dir = ROOT_DIR / "docs"
-            docs_dir.mkdir(parents=True, exist_ok=True)
-            (docs_dir / ".nojekyll").write_text("", encoding="utf-8")
-            (docs_dir / "index.html").write_text(
-                out_html_path.read_text(encoding="utf-8"), encoding="utf-8"
-            )
+        generate_html_report(data, out_html_path=out_html_path, sync_docs=sync_docs)
     generate_benchmark_chart(
         data,
         out_png_path=out_png_path,
@@ -2614,7 +2888,7 @@ def build_dashboard(
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate Euclid OptProof HTML verification terminal & high-res benchmark PNG."
+        description="Generate Euclid OptProof v2 HTML verification terminal & high-res benchmark PNG."
     )
     parser.add_argument("--summary", type=Path, default=DEFAULT_SUMMARY_PATH)
     parser.add_argument("--certs-dir", type=Path, default=DEFAULT_CERTS_DIR)
@@ -2625,6 +2899,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         action="store_true",
         help="Only regenerate the matplotlib summary chart PNG.",
     )
+    parser.add_argument(
+        "--no-docs-sync",
+        action="store_true",
+        help="Skip mirroring reports/optproof_report.html to docs/index.html.",
+    )
     args = parser.parse_args(argv)
 
     data = build_dashboard(
@@ -2633,19 +2912,26 @@ def main(argv: Optional[List[str]] = None) -> int:
         out_html_path=args.out_html,
         out_png_path=args.out_png,
         charts_only=args.charts_only,
+        sync_docs=not args.no_docs_sync,
     )
     meta = data["meta"]
     if not args.charts_only:
         print(
-            f"[Euclid OptProof] HTML terminal written -> {args.out_html} "
+            f"[Euclid OptProof v2] HTML terminal written -> {args.out_html} "
             f"({args.out_html.stat().st_size:,} bytes)"
         )
+        if not args.no_docs_sync:
+            print(
+                f"[Euclid OptProof v2] GitHub Pages synced -> {DEFAULT_DOCS_HTML_PATH} "
+                f"({DEFAULT_DOCS_HTML_PATH.stat().st_size:,} bytes)"
+            )
     print(
-        f"[Euclid OptProof] Summary chart written -> {args.out_png} "
+        f"[Euclid OptProof v2] Summary chart written -> {args.out_png} "
         f"({args.out_png.stat().st_size:,} bytes)"
     )
     print(
-        f"[Euclid OptProof] Verified {meta['verified_kernels']}/{meta['total_kernels']} kernels | "
+        f"[Euclid OptProof v2] Verified {meta['verified_kernels']}/{meta['total_kernels']} kernels "
+        f"({meta['register_kernels']} reg + {meta['memory_kernels']} mem) | "
         f"Aggregate CU: -{meta['agg_cu_pct_saved']:.1f}% ({meta['total_ref_max_cu']}->{meta['total_opt_max_cu']}) | "
         f"Bytecode: -{meta['agg_text_size_pct_saved']:.1f}%"
     )

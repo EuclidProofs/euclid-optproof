@@ -5,6 +5,7 @@ import EuclidOptProof.Base
 
 Branchy 64-byte alignment rounding for Solana CLOB / slab orderbook nodes with redundant identity padding and register copy, collapsed to 3-instr branchless sBPF.
 
+- Kernel model: Pure register hot path (`AtEntry`)
 - Reference CU bounds: min `7`, worst-case `9` (9 instrs, 72 bytes)
 - Optimized CU bounds: exact `4` (4 instrs, 32 bytes)
 - Verified worst-case CU savings: `5` CUs (55.6%)
@@ -40,7 +41,7 @@ theorem opt_1 : optProg.instrAt 1 = some (.alu .w64 .add 0 (.imm 63)) := by deci
 theorem opt_2 : optProg.instrAt 2 = some (.alu .w64 .and 0 (.imm 4294967232)) := by decide
 theorem opt_3 : optProg.instrAt 3 = some (.exit) := by decide
 
-/-- Exact symbolic execution and CU bound of the optimized sBPF kernel. -/
+/-- Exact symbolic execution, memory post-state, and CU bound of the optimized sBPF kernel. -/
 theorem opt_exits (m : Machine) (h : AtEntry m) :
     ∃ m', ExitsIn optProg 4 m m' ∧ m'.getReg 0 = ((m.getReg 1 + (63 : U64)) &&& (0xffffffffffffffc0 : U64)) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h
@@ -53,7 +54,7 @@ theorem opt_exits (m : Machine) (h : AtEntry m) :
   case hr0 => sbpf_eq
   case hm0 => sbpf_mem
 
-/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & memory equivalence and `opt_cu ≤ n_ref`. -/
+/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & byte-for-byte memory equivalence and `opt_cu ≤ n_ref`. -/
 theorem ref_exits (m : Machine) (h : AtEntry m) :
     ∃ n m', ExitsIn refProg n m m' ∧ 4 ≤ n ∧ m'.getReg 0 = ((m.getReg 1 + (63 : U64)) &&& (0xffffffffffffffc0 : U64)) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h

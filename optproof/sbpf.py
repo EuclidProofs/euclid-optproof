@@ -1,12 +1,13 @@
 """Bit-exact Solana sBPF instruction codec, disassembler, ELF64 extractor, and VM interpreter.
 
-Matches `asymmetric-research/lean-svm` (`Svm/Spec/Sbpf/{Instr,Decode,Alu,Vm}.lean`)
+Matches `asymmetric-research/lean-svm` (`Svm/Spec/Sbpf/{Instr,Decode,Alu,Memory,Vm}.lean`)
 and Firedancer's `fd_vm_interp_core.c` bit-for-bit.
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +17,12 @@ MASK64 = (1 << 64) - 1
 MASK32 = (1 << 32) - 1
 MASK16 = (1 << 16) - 1
 MASK8 = (1 << 8) - 1
+
+# Solana sBPF virtual memory region starts (`Svm/Spec/Sbpf/Memory.lean`)
+STACK_REGION_START = 0x200000000
+INPUT_REGION_START = 0x400000000
+
+MEM_SZ_BYTES: Dict[str, int] = {"b": 1, "h": 2, "w": 4, "q": 8}
 
 
 def sx32(val: int) -> int:
@@ -82,6 +89,24 @@ JMP64_REG_OPC: Dict[str, int] = {
     "eq": 0x1D, "gt": 0x2D, "ge": 0x3D, "set": 0x4D, "ne": 0x5D,
     "sgt": 0x6D, "sge": 0x7D, "lt": 0xAD, "le": 0xBD, "slt": 0xCD, "sle": 0xDD,
 }
+# sBPF v0 memory load/store opcodes (`moveMemoryIxClasses = false` in `Decode.lean`)
+LOAD_OPC: Dict[str, int] = {
+    "b": 0x71, "h": 0x69, "w": 0x61, "q": 0x79,
+}
+STORE_IMM_OPC: Dict[str, int] = {
+    "b": 0x72, "h": 0x6A, "w": 0x62, "q": 0x7A,
+}
+STORE_REG_OPC: Dict[str, int] = {
+    "b": 0x73, "h": 0x6B, "w": 0x63, "q": 0x7B,
+}
+
+LOAD_MNEM: Dict[str, str] = {"b": "ldxb", "h": "ldxh", "w": "ldxw", "q": "ldxdw"}
+STORE_REG_MNEM: Dict[str, str] = {"b": "stxb", "h": "stxh", "w": "stxw", "q": "stxdw"}
+STORE_IMM_MNEM: Dict[str, str] = {"b": "stb", "h": "sth", "w": "stw", "q": "stdw"}
+
+MNEM_TO_LOAD: Dict[str, str] = {v: k for k, v in LOAD_MNEM.items()}
+MNEM_TO_STORE_REG: Dict[str, str] = {v: k for k, v in STORE_REG_MNEM.items()}
+MNEM_TO_STORE_IMM: Dict[str, str] = {v: k for k, v in STORE_IMM_MNEM.items()}
 
 OPC_JA = 0x05
 OPC_NEG32 = 0x84
@@ -94,14 +119,24 @@ REV_ALU32_IMM = {v: k for k, v in ALU32_IMM_OPC.items()}
 REV_ALU32_REG = {v: k for k, v in ALU32_REG_OPC.items()}
 REV_JMP64_IMM = {v: k for k, v in JMP64_IMM_OPC.items()}
 REV_JMP64_REG = {v: k for k, v in JMP64_REG_OPC.items()}
+REV_LOAD = {v: k for k, v in LOAD_OPC.items()}
+REV_STORE_IMM = {v: k for k, v in STORE_IMM_OPC.items()}
+REV_STORE_REG = {v: k for k, v in STORE_REG_OPC.items()}
+
+_MEM_OP_RE = re.compile(r"^\[r(\d+)([+-](?:0x[0-9a-fA-F]+|0b[01]+|\d+))?\]$", re.IGNORECASE)
+
+
+def _fmt_mem(reg: int, off: int) -> str:
+    sign = "+" if off >= 0 else ""
+    return f"[r{reg}{sign}{off}]"
 
 
 @dataclass(frozen=True)
 class Instr:
     """Decoded sBPF instruction matching `Svm.Instr`."""
 
-    kind: str  # "alu64", "alu32", "neg64", "neg32", "ja", "jmp64", "exit"
-    op: str = ""  # alu op or jmp cond
+    kind: str  # "alu64", "alu32", "neg64", "neg32", "load", "store", "ja", "jmp64", "exit"
+    op: str = ""  # alu op, jmp cond, or mem size ("b"|"h"|"w"|"q")
     dst: int = 0
     src_reg: Optional[int] = None
     imm: int = 0  # stored as u32
@@ -112,6 +147,10 @@ class Instr:
             raise ValueError(f"Register dst out of range [0, 15]: {self.dst}")
         if self.src_reg is not None and not (0 <= self.src_reg <= 15):
             raise ValueError(f"Register src_reg out of range [0, 15]: {self.src_reg}")
+        if self.kind == "load" and self.src_reg is None:
+            raise ValueError("Load instruction requires src_reg (base pointer register)")
+        if self.kind in ("load", "store") and self.op not in MEM_SZ_BYTES:
+            raise ValueError(f"Invalid memory size op {self.op!r}; expected one of b/h/w/q")
         object.__setattr__(self, "imm", self.imm & MASK32)
         object.__setattr__(self, "off", to_i16(self.off))
 
@@ -134,6 +173,16 @@ class Instr:
         elif self.kind == "neg32":
             opc = OPC_NEG32
             src = off_u16 = imm_u32 = 0
+        elif self.kind == "load":
+            opc = LOAD_OPC[self.op]
+            imm_u32 = 0
+        elif self.kind == "store":
+            if self.src_reg is not None:
+                opc = STORE_REG_OPC[self.op]
+                imm_u32 = 0
+            else:
+                opc = STORE_IMM_OPC[self.op]
+                src = 0
         elif self.kind == "alu64":
             if self.src_reg is not None:
                 opc = ALU64_REG_OPC[self.op]
@@ -182,6 +231,12 @@ class Instr:
             return cls(kind="neg64", dst=dst)
         if opc == OPC_NEG32:
             return cls(kind="neg32", dst=dst)
+        if opc in REV_LOAD:
+            return cls(kind="load", op=REV_LOAD[opc], dst=dst, src_reg=src, off=off)
+        if opc in REV_STORE_REG:
+            return cls(kind="store", op=REV_STORE_REG[opc], dst=dst, src_reg=src, off=off)
+        if opc in REV_STORE_IMM:
+            return cls(kind="store", op=REV_STORE_IMM[opc], dst=dst, imm=imm, off=off)
         if opc in REV_ALU64_IMM:
             return cls(kind="alu64", op=REV_ALU64_IMM[opc], dst=dst, imm=imm)
         if opc in REV_ALU64_REG:
@@ -206,6 +261,12 @@ class Instr:
             return f".neg .w64 {self.dst}"
         if self.kind == "neg32":
             return f".neg .w32 {self.dst}"
+        if self.kind == "load":
+            assert self.src_reg is not None
+            return f".load .{self.op} {self.dst} {self.src_reg} {u16_from_signed(self.off)}"
+        if self.kind == "store":
+            src = f"(.reg {self.src_reg})" if self.src_reg is not None else f"(.imm {self.imm & MASK32})"
+            return f".store .{self.op} {self.dst} {u16_from_signed(self.off)} {src}"
         if self.kind in ("alu64", "alu32"):
             w = ".w64" if self.kind == "alu64" else ".w32"
             src = f"(.reg {self.src_reg})" if self.src_reg is not None else f"(.imm {self.imm & MASK32})"
@@ -226,6 +287,14 @@ class Instr:
             return f"neg64 r{self.dst}"
         if self.kind == "neg32":
             return f"neg32 r{self.dst}"
+        if self.kind == "load":
+            assert self.src_reg is not None
+            return f"{LOAD_MNEM[self.op]} r{self.dst}, {_fmt_mem(self.src_reg, self.off)}"
+        if self.kind == "store":
+            if self.src_reg is not None:
+                return f"{STORE_REG_MNEM[self.op]} {_fmt_mem(self.dst, self.off)}, r{self.src_reg}"
+            signed_imm = to_i32(self.imm)
+            return f"{STORE_IMM_MNEM[self.op]} {_fmt_mem(self.dst, self.off)}, {signed_imm}"
         if self.kind in ("alu64", "alu32"):
             suffix = "64" if self.kind == "alu64" else "32"
             if self.src_reg is not None:
@@ -247,8 +316,16 @@ class Instr:
             return []
         if self.kind in ("neg64", "neg32"):
             return [self.dst]
+        if self.kind == "load":
+            assert self.src_reg is not None
+            return [self.src_reg]
+        if self.kind == "store":
+            reads = [self.dst]
+            if self.src_reg is not None and self.src_reg != self.dst:
+                reads.append(self.src_reg)
+            return reads
         if self.kind in ("alu64", "alu32"):
-            reads: List[int] = []
+            reads = []
             if self.op != "mov":
                 reads.append(self.dst)
             if self.src_reg is not None and self.src_reg not in reads:
@@ -262,7 +339,7 @@ class Instr:
         return []
 
     def writes_reg(self) -> Optional[int]:
-        if self.kind in ("alu64", "alu32", "neg64", "neg32"):
+        if self.kind in ("alu64", "alu32", "neg64", "neg32", "load"):
             return self.dst
         return None
 
@@ -289,6 +366,54 @@ def jmp64_imm(cond: str, dst: int, imm: int, off: int) -> Instr:
 
 def jmp64_reg(cond: str, dst: int, src: int, off: int) -> Instr:
     return Instr(kind="jmp64", op=cond, dst=dst, src_reg=src, off=off)
+
+
+def ldxb(dst: int, src: int, off: int = 0) -> Instr:
+    return Instr(kind="load", op="b", dst=dst, src_reg=src, off=off)
+
+
+def ldxh(dst: int, src: int, off: int = 0) -> Instr:
+    return Instr(kind="load", op="h", dst=dst, src_reg=src, off=off)
+
+
+def ldxw(dst: int, src: int, off: int = 0) -> Instr:
+    return Instr(kind="load", op="w", dst=dst, src_reg=src, off=off)
+
+
+def ldxdw(dst: int, src: int, off: int = 0) -> Instr:
+    return Instr(kind="load", op="q", dst=dst, src_reg=src, off=off)
+
+
+def stxb(dst: int, off: int, src: int) -> Instr:
+    return Instr(kind="store", op="b", dst=dst, src_reg=src, off=off)
+
+
+def stxh(dst: int, off: int, src: int) -> Instr:
+    return Instr(kind="store", op="h", dst=dst, src_reg=src, off=off)
+
+
+def stxw(dst: int, off: int, src: int) -> Instr:
+    return Instr(kind="store", op="w", dst=dst, src_reg=src, off=off)
+
+
+def stxdw(dst: int, off: int, src: int) -> Instr:
+    return Instr(kind="store", op="q", dst=dst, src_reg=src, off=off)
+
+
+def stb(dst: int, off: int, imm: int) -> Instr:
+    return Instr(kind="store", op="b", dst=dst, imm=u32_from_signed(imm), off=off)
+
+
+def sth(dst: int, off: int, imm: int) -> Instr:
+    return Instr(kind="store", op="h", dst=dst, imm=u32_from_signed(imm), off=off)
+
+
+def stw(dst: int, off: int, imm: int) -> Instr:
+    return Instr(kind="store", op="w", dst=dst, imm=u32_from_signed(imm), off=off)
+
+
+def stdw(dst: int, off: int, imm: int) -> Instr:
+    return Instr(kind="store", op="q", dst=dst, imm=u32_from_signed(imm), off=off)
 
 
 def ja(off: int) -> Instr:
@@ -324,7 +449,7 @@ def format_disassembly(prog: Sequence[Instr]) -> str:
 
 
 def parse_asm(text: str) -> List[Instr]:
-    """Parse human-readable sBPF assembly (supports comments with `;` or `#`)."""
+    """Parse human-readable sBPF assembly (supports comments with `;` or `#` and `[rX+off]`)."""
     instrs: List[Instr] = []
     for raw_line in text.splitlines():
         line = raw_line.split(";")[0].split("#")[0].strip()
@@ -335,6 +460,8 @@ def parse_asm(text: str) -> List[Instr]:
             prefix, rest = line.split(":", 1)
             if prefix.strip().isdigit():
                 line = rest.strip()
+        # Normalize whitespace inside memory bracket expressions like `[r1 + 8]` -> `[r1+8]`
+        line = re.sub(r"\[\s*([^\]]+?)\s*\]", lambda m: "[" + "".join(m.group(1).split()) + "]", line)
         parts = [p.strip().rstrip(",") for p in line.replace(",", " ").split() if p.strip()]
         if not parts:
             continue
@@ -350,6 +477,16 @@ def parse_asm(text: str) -> List[Instr]:
 
         def parse_int(tok: str) -> int:
             return int(tok, 0)
+
+        def parse_mem(tok: str) -> Tuple[int, int]:
+            m = _MEM_OP_RE.match(tok)
+            if not m:
+                raise ValueError(f"Expected memory operand [rX+off], got {tok!r} in line {raw_line!r}")
+            reg = int(m.group(1))
+            if not (0 <= reg <= 15):
+                raise ValueError(f"Register out of range in memory operand: {tok!r}")
+            off = int(m.group(2), 0) if m.group(2) is not None else 0
+            return reg, off
 
         def require_arity(expected: int) -> None:
             if len(parts) != expected:
@@ -369,6 +506,24 @@ def parse_asm(text: str) -> List[Instr]:
         elif mnem == "neg32":
             require_arity(2)
             instrs.append(neg32(parse_reg(parts[1])))
+        elif mnem in MNEM_TO_LOAD:
+            require_arity(3)
+            sz_op = MNEM_TO_LOAD[mnem]
+            dst = parse_reg(parts[1])
+            base, off = parse_mem(parts[2])
+            instrs.append(Instr(kind="load", op=sz_op, dst=dst, src_reg=base, off=off))
+        elif mnem in MNEM_TO_STORE_REG:
+            require_arity(3)
+            sz_op = MNEM_TO_STORE_REG[mnem]
+            base, off = parse_mem(parts[1])
+            src = parse_reg(parts[2])
+            instrs.append(Instr(kind="store", op=sz_op, dst=base, src_reg=src, off=off))
+        elif mnem in MNEM_TO_STORE_IMM:
+            require_arity(3)
+            sz_op = MNEM_TO_STORE_IMM[mnem]
+            base, off = parse_mem(parts[1])
+            imm_val = parse_int(parts[2])
+            instrs.append(Instr(kind="store", op=sz_op, dst=base, imm=u32_from_signed(imm_val), off=off))
         elif mnem.endswith("64") and mnem[:-2] in ALU64_IMM_OPC:
             require_arity(3)
             op = mnem[:-2]
@@ -488,31 +643,42 @@ class RunResult:
     r0: int
     cu_used: int
     fault_reason: Optional[str] = None
+    mem_out: Optional[bytes] = None
 
 
 def execute_sbpf_v0(
     prog: Sequence[Instr],
     init_regs: Dict[int, int],
     max_cu: int = 10_000,
+    mem_buf: Optional[bytearray | bytes] = None,
 ) -> RunResult:
-    """Exact sBPF v0 concrete interpreter matching `Svm.Spec.Sbpf.{Alu,Vm}`."""
+    """Exact sBPF v0 concrete interpreter matching `Svm.Spec.Sbpf.{Alu,Memory,Vm}`.
+
+    When `mem_buf` is provided, it is mapped as a flat writable Solana input account
+    buffer starting at `INPUT_REGION_START` (`0x400000000`). A copy is operated on and
+    returned in `RunResult.mem_out`.
+    """
     regs = [0] * 16
     for k, v in init_regs.items():
         regs[k] = v & MASK64
+    buf: Optional[bytearray] = bytearray(mem_buf) if mem_buf is not None else None
     pc = 0
     cu = 0
     n = len(prog)
 
+    def snap_mem() -> Optional[bytes]:
+        return bytes(buf) if buf is not None else None
+
     while True:
         if cu >= max_cu:
-            return RunResult("fault", 0, cu, "exceededMaxInstructions")
+            return RunResult("fault", 0, cu, "exceededMaxInstructions", snap_mem())
         cu += 1
         if pc < 0 or pc >= n:
-            return RunResult("fault", 0, cu, "executionOverrun")
+            return RunResult("fault", 0, cu, "executionOverrun", snap_mem())
         ins = prog[pc]
 
         if ins.kind == "exit":
-            return RunResult("exit", regs[0] & MASK64, cu)
+            return RunResult("exit", regs[0] & MASK64, cu, None, snap_mem())
         if ins.kind == "ja":
             pc = pc + 1 + ins.off
             continue
@@ -522,6 +688,29 @@ def execute_sbpf_v0(
             continue
         if ins.kind == "neg32":
             regs[ins.dst] = zx32(-zx32(regs[ins.dst]))
+            pc += 1
+            continue
+        if ins.kind == "load":
+            assert ins.src_reg is not None
+            sz = MEM_SZ_BYTES[ins.op]
+            vaddr = (regs[ins.src_reg] + ins.off) & MASK64
+            region = vaddr >> 32
+            offset = vaddr & MASK32
+            if buf is None or region != 4 or offset + sz > len(buf):
+                return RunResult("fault", 0, cu, "accessViolation", snap_mem())
+            regs[ins.dst] = int.from_bytes(buf[offset : offset + sz], "little") & MASK64
+            pc += 1
+            continue
+        if ins.kind == "store":
+            sz = MEM_SZ_BYTES[ins.op]
+            vaddr = (regs[ins.dst] + ins.off) & MASK64
+            region = vaddr >> 32
+            offset = vaddr & MASK32
+            if buf is None or region != 4 or offset + sz > len(buf):
+                return RunResult("fault", 0, cu, "accessViolation", snap_mem())
+            val = (regs[ins.src_reg] & MASK64) if ins.src_reg is not None else sx32(ins.imm)
+            mask = (1 << (8 * sz)) - 1
+            buf[offset : offset + sz] = (val & mask).to_bytes(sz, "little")
             pc += 1
             continue
         if ins.kind == "alu64":
@@ -536,7 +725,7 @@ def execute_sbpf_v0(
                 res = (d * s) & MASK64
             elif op == "div":
                 if s == 0:
-                    return RunResult("fault", 0, cu, "divideByZero")
+                    return RunResult("fault", 0, cu, "divideByZero", snap_mem())
                 res = d // s
             elif op == "or":
                 res = d | s
@@ -548,7 +737,7 @@ def execute_sbpf_v0(
                 res = d >> (s % 64)
             elif op == "mod":
                 if s == 0:
-                    return RunResult("fault", 0, cu, "divideByZero")
+                    return RunResult("fault", 0, cu, "divideByZero", snap_mem())
                 res = d % s
             elif op == "xor":
                 res = d ^ s
@@ -557,7 +746,7 @@ def execute_sbpf_v0(
             elif op == "arsh":
                 res = (to_i64(d) >> (s % 64)) & MASK64
             else:
-                return RunResult("fault", 0, cu, f"unknownOp:{op}")
+                return RunResult("fault", 0, cu, f"unknownOp:{op}", snap_mem())
             regs[ins.dst] = res & MASK64
             pc += 1
             continue
@@ -573,7 +762,7 @@ def execute_sbpf_v0(
                 res = sx32((a * b) & MASK32)
             elif op == "div":
                 if b == 0:
-                    return RunResult("fault", 0, cu, "divideByZero")
+                    return RunResult("fault", 0, cu, "divideByZero", snap_mem())
                 res = zx32(a // b)
             elif op == "or":
                 res = zx32(a | b)
@@ -585,7 +774,7 @@ def execute_sbpf_v0(
                 res = zx32(a >> (b % 32))
             elif op == "mod":
                 if b == 0:
-                    return RunResult("fault", 0, cu, "divideByZero")
+                    return RunResult("fault", 0, cu, "divideByZero", snap_mem())
                 res = zx32(a % b)
             elif op == "xor":
                 res = zx32(a ^ b)
@@ -594,7 +783,7 @@ def execute_sbpf_v0(
             elif op == "arsh":
                 res = zx32(to_i32(a) >> (b % 32))
             else:
-                return RunResult("fault", 0, cu, f"unknownOp:{op}")
+                return RunResult("fault", 0, cu, f"unknownOp:{op}", snap_mem())
             regs[ins.dst] = res & MASK64
             pc += 1
             continue
@@ -618,7 +807,7 @@ def execute_sbpf_v0(
             taken = cond_map[c]
             pc = (pc + 1 + ins.off) if taken else (pc + 1)
             continue
-        return RunResult("fault", 0, cu, f"unsupportedKind:{ins.kind}")
+        return RunResult("fault", 0, cu, f"unsupportedKind:{ins.kind}", snap_mem())
 
 
 def analyze_cu_bounds(prog: Sequence[Instr], max_paths: int = 256) -> Tuple[int, int, int]:

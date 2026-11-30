@@ -5,6 +5,7 @@ import EuclidOptProof.Base
 
 Branchy parity-checked integer halving (used in constant-product AMM midpoint splits and binary tick search) lowered to branchless single right-shift.
 
+- Kernel model: Pure register hot path (`AtEntry`)
 - Reference CU bounds: min `6`, worst-case `7` (7 instrs, 56 bytes)
 - Optimized CU bounds: exact `3` (3 instrs, 24 bytes)
 - Verified worst-case CU savings: `4` CUs (57.1%)
@@ -37,7 +38,7 @@ theorem opt_0 : optProg.instrAt 0 = some (.alu .w64 .mov 0 (.reg 1)) := by decid
 theorem opt_1 : optProg.instrAt 1 = some (.alu .w64 .rsh 0 (.imm 1)) := by decide
 theorem opt_2 : optProg.instrAt 2 = some (.exit) := by decide
 
-/-- Exact symbolic execution and CU bound of the optimized sBPF kernel. -/
+/-- Exact symbolic execution, memory post-state, and CU bound of the optimized sBPF kernel. -/
 theorem opt_exits (m : Machine) (h : AtEntry m) :
     ∃ m', ExitsIn optProg 3 m m' ∧ m'.getReg 0 = (m.getReg 1 >>> (1 : U64)) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h
@@ -49,7 +50,7 @@ theorem opt_exits (m : Machine) (h : AtEntry m) :
   case hr0 => sbpf_eq
   case hm0 => sbpf_mem
 
-/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & memory equivalence and `opt_cu ≤ n_ref`. -/
+/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & byte-for-byte memory equivalence and `opt_cu ≤ n_ref`. -/
 theorem ref_exits (m : Machine) (h : AtEntry m) :
     ∃ n m', ExitsIn refProg n m m' ∧ 3 ≤ n ∧ m'.getReg 0 = (m.getReg 1 >>> (1 : U64)) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h

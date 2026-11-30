@@ -5,6 +5,7 @@ import EuclidOptProof.Base
 
 Branchy zero-checked header flag extraction (`if (flags & 0xFF00) == 0 then 0 else (flags & 0xFF00) >> 8`) with dead diagnostic register writes, collapsed into branchless bitmask + shift.
 
+- Kernel model: Pure register hot path (`AtEntry`)
 - Reference CU bounds: min `7`, worst-case `7` (9 instrs, 72 bytes)
 - Optimized CU bounds: exact `4` (4 instrs, 32 bytes)
 - Verified worst-case CU savings: `3` CUs (42.9%)
@@ -40,7 +41,7 @@ theorem opt_1 : optProg.instrAt 1 = some (.alu .w64 .and 0 (.imm 65280)) := by d
 theorem opt_2 : optProg.instrAt 2 = some (.alu .w64 .rsh 0 (.imm 8)) := by decide
 theorem opt_3 : optProg.instrAt 3 = some (.exit) := by decide
 
-/-- Exact symbolic execution and CU bound of the optimized sBPF kernel. -/
+/-- Exact symbolic execution, memory post-state, and CU bound of the optimized sBPF kernel. -/
 theorem opt_exits (m : Machine) (h : AtEntry m) :
     ∃ m', ExitsIn optProg 4 m m' ∧ m'.getReg 0 = ((m.getReg 1 &&& (65280 : U64)) >>> (8 : U64)) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h
@@ -53,7 +54,7 @@ theorem opt_exits (m : Machine) (h : AtEntry m) :
   case hr0 => sbpf_eq
   case hm0 => sbpf_mem
 
-/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & memory equivalence and `opt_cu ≤ n_ref`. -/
+/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & byte-for-byte memory equivalence and `opt_cu ≤ n_ref`. -/
 theorem ref_exits (m : Machine) (h : AtEntry m) :
     ∃ n m', ExitsIn refProg n m m' ∧ 4 ≤ n ∧ m'.getReg 0 = ((m.getReg 1 &&& (65280 : U64)) >>> (8 : U64)) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h

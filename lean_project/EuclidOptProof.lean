@@ -7,3 +7,7 @@ import EuclidOptProof.Verified.BitfieldFlagExtract
 import EuclidOptProof.Verified.OraclePriceQ32Scale
 import EuclidOptProof.Verified.ClmmTickFloorAlign
 import EuclidOptProof.Verified.VaultNetFeeDeduct
+import EuclidOptProof.Verified.PinocchioVaultDepositFee
+import EuclidOptProof.Verified.AnchorAccountHeaderBump
+import EuclidOptProof.Verified.ClobOrderSlotUpdate
+import EuclidOptProof.Verified.SplBalanceSplitTransfer

@@ -1,8 +1,9 @@
-"""Real Lean 4 Kernel Verifier & Machine-Checkable Certificate Generator for Euclid OptProof.
+"""Real Lean 4 Kernel Verifier & Machine-Checkable Certificate Generator for Euclid OptProof (v2).
 
 Writes synthesized Lean 4 proof modules into `lean_project/EuclidOptProof/Verified/`,
 invokes `lake build` with `warningAsError = true`, audits axioms via `#print axioms`
-(forbidding `sorryAx` and custom axioms), and emits a SHA-256 certificate JSON.
+(forbidding `sorryAx` and custom axioms), and emits a SHA-256 certificate JSON with
+clean repo-relative paths (zero personal paths).
 """
 
 from __future__ import annotations
@@ -19,13 +20,17 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from optproof.optimizer import OptimizationReport
-from optproof.proof_gen import GeneratedProof, _module_leaf_from_id, synthesize_refinement_proof
+from optproof.proof_gen import (
+    GeneratedProof,
+    _module_leaf_from_id,
+    detect_memory_requirements,
+    synthesize_refinement_proof,
+)
 from optproof.sbpf import format_disassembly, program_sha256, program_words
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 LEAN_PROJECT_DIR = ROOT_DIR / "lean_project"
-_LAKE_SVM_PKG = LEAN_PROJECT_DIR / ".lake" / "packages" / "svm"
-LEAN_SVM_DIR = _LAKE_SVM_PKG if _LAKE_SVM_PKG.exists() else (ROOT_DIR.parent / "lean-svm")
+LEAN_SVM_DIR = ROOT_DIR.parent / "lean-svm"
 
 # Standard trusted Lean 4 axioms (including `Lean.ofReduceBool` / `Lean.trustCompiler` used by `bv_decide`)
 ALLOWED_AXIOMS = {
@@ -66,6 +71,14 @@ def _git_head(repo_dir: Path) -> str:
 
 def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def to_repo_relative(path: Path) -> str:
+    """Format paths inside the repository as clean POSIX relative paths (zero personal paths)."""
+    try:
+        return path.resolve().relative_to(ROOT_DIR.resolve()).as_posix()
+    except ValueError:
+        return str(path)
 
 
 def is_allowed_axiom(axiom_name: str, module_name: str) -> bool:
@@ -122,6 +135,8 @@ class ProofCertificate:
     opt_disassembly: str
     ref_words_hex: List[str]
     opt_words_hex: List[str]
+    kernel_kind: str = "register"
+    mem_size: int = 0
     rust_motivation: Optional[str] = None
     ref_elf_path: Optional[str] = None
     opt_elf_path: Optional[str] = None
@@ -180,16 +195,27 @@ def verify_optimization(
     rust_motivation: Optional[str] = None,
     ref_elf_path: Optional[Path] = None,
     opt_elf_path: Optional[Path] = None,
+    kernel_kind: Optional[str] = None,
+    mem_size: int = 0,
 ) -> ProofCertificate:
     """Synthesize Lean 4 proof, compile with `lake build`, audit axioms, and emit certificate."""
     t0 = time.perf_counter()
     toolchain = (LEAN_PROJECT_DIR / "lean-toolchain").read_text().strip()
     svm_commit = _git_head(LEAN_SVM_DIR)
+
+    inferred_kind, inferred_mem = detect_memory_requirements(opt_report.ref_prog, opt_report.opt_prog)
+    eff_kind = kernel_kind if kernel_kind is not None else inferred_kind
+    if eff_kind == "register" and inferred_kind == "memory":
+        eff_kind = "memory"
+    eff_mem = max(mem_size, inferred_mem) if eff_kind == "memory" else 0
+
     gen: GeneratedProof = synthesize_refinement_proof(
         kernel_id=kernel_id,
         description=description,
         ref_prog=opt_report.ref_prog,
         opt_prog=opt_report.opt_prog,
+        kernel_kind=eff_kind,
+        mem_size=eff_mem,
     )
 
     mod_leaf = gen.module_name.split(".")[-1]
@@ -234,14 +260,6 @@ def verify_optimization(
     ref_elf_sz = ref_elf_path.stat().st_size if (ref_elf_path and ref_elf_path.exists()) else None
     opt_elf_sz = opt_elf_path.stat().st_size if (opt_elf_path and opt_elf_path.exists()) else None
 
-    def _rel_str(p: Optional[Path]) -> Optional[str]:
-        if p is None:
-            return None
-        try:
-            return str(p.resolve().relative_to(ROOT_DIR.resolve()))
-        except ValueError:
-            return str(p)
-
     cert = ProofCertificate(
         kernel_id=kernel_id,
         title=title,
@@ -254,7 +272,7 @@ def verify_optimization(
         lean_svm_commit=svm_commit,
         lean_module=gen.module_name,
         lean_theorem=gen.theorem_name,
-        lean_file=_rel_str(lean_file) or str(lean_file),
+        lean_file=to_repo_relative(lean_file),
         axioms_used=axioms,
         zero_sorry=zero_sorry and ("sorryAx" not in axioms),
         axioms_clean=axioms_clean,
@@ -276,9 +294,11 @@ def verify_optimization(
         opt_disassembly=format_disassembly(opt_report.opt_prog),
         ref_words_hex=[f"0x{w:016x}" for w in program_words(opt_report.ref_prog)],
         opt_words_hex=[f"0x{w:016x}" for w in program_words(opt_report.opt_prog)],
+        kernel_kind=gen.kernel_kind,
+        mem_size=gen.mem_size,
         rust_motivation=rust_motivation,
-        ref_elf_path=_rel_str(ref_elf_path),
-        opt_elf_path=_rel_str(opt_elf_path),
+        ref_elf_path=to_repo_relative(ref_elf_path) if ref_elf_path else None,
+        opt_elf_path=to_repo_relative(opt_elf_path) if opt_elf_path else None,
         ref_elf_sha256=ref_elf_sha,
         opt_elf_sha256=opt_elf_sha,
         ref_elf_bytes=ref_elf_sz,
@@ -305,13 +325,13 @@ def audit_existing_module(kernel_id: str) -> dict:
         return {
             "kernel_id": kernel_id,
             "lean_module": module_name,
-            "lean_file": str(lean_file),
+            "lean_file": to_repo_relative(lean_file),
             "verified": False,
             "zero_sorry": False,
             "axioms_clean": False,
             "axioms_used": [],
             "verification_time_sec": round(time.perf_counter() - t0, 3),
-            "error_message": f"Proof file not found: {lean_file}",
+            "error_message": f"Proof file not found: {to_repo_relative(lean_file)}",
         }
 
     src = lean_file.read_text()
@@ -348,7 +368,7 @@ def audit_existing_module(kernel_id: str) -> dict:
         "kernel_id": kernel_id,
         "lean_module": module_name,
         "lean_theorem": theorem_name,
-        "lean_file": str(lean_file),
+        "lean_file": to_repo_relative(lean_file),
         "verified": verified,
         "zero_sorry": zero_sorry and ("sorryAx" not in axioms),
         "axioms_clean": axioms_clean,

@@ -5,6 +5,7 @@ import EuclidOptProof.Base
 
 Multi-register Solana vault settlement kernel computing net lamport payout `(gross - floor(gross / 256)) + rebate` (`r1` = gross lamports, `r2` = maker rebate) with branchy remainder adjustment, dead telemetry writes, and scratch copy spills.
 
+- Kernel model: Pure register hot path (`AtEntry`)
 - Reference CU bounds: min `13`, worst-case `14` (14 instrs, 112 bytes)
 - Optimized CU bounds: exact `6` (6 instrs, 48 bytes)
 - Verified worst-case CU savings: `8` CUs (57.1%)
@@ -47,7 +48,7 @@ theorem opt_3 : optProg.instrAt 3 = some (.alu .w64 .sub 0 (.reg 4)) := by decid
 theorem opt_4 : optProg.instrAt 4 = some (.alu .w64 .add 0 (.reg 2)) := by decide
 theorem opt_5 : optProg.instrAt 5 = some (.exit) := by decide
 
-/-- Exact symbolic execution and CU bound of the optimized sBPF kernel. -/
+/-- Exact symbolic execution, memory post-state, and CU bound of the optimized sBPF kernel. -/
 theorem opt_exits (m : Machine) (h : AtEntry m) :
     ∃ m', ExitsIn optProg 6 m m' ∧ m'.getReg 0 = ((m.getReg 1 - (m.getReg 1 >>> (8 : U64))) + m.getReg 2) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h
@@ -62,7 +63,7 @@ theorem opt_exits (m : Machine) (h : AtEntry m) :
   case hr0 => sbpf_eq
   case hm0 => sbpf_mem
 
-/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & memory equivalence and `opt_cu ≤ n_ref`. -/
+/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & byte-for-byte memory equivalence and `opt_cu ≤ n_ref`. -/
 theorem ref_exits (m : Machine) (h : AtEntry m) :
     ∃ n m', ExitsIn refProg n m m' ∧ 6 ≤ n ∧ m'.getReg 0 = ((m.getReg 1 - (m.getReg 1 >>> (8 : U64))) + m.getReg 2) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h

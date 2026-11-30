@@ -1,7 +1,8 @@
-"""Euclid OptProof Command-Line Interface (`python3 -m optproof.cli`).
+"""Euclid OptProof v2 Command-Line Interface (`python3 -m optproof.cli`).
 
 Subcommands:
-  run-suite                 Optimize, emit ELF64 .so binaries, and Lean-4-verify all benchmark kernels.
+  run-suite                 Optimize, emit ELF64 .so binaries, and Lean-4-verify all benchmark kernels
+                            (pure-register + Solana account-buffer memory kernels).
   optimize-asm <path.s>     Optimize a custom sBPF assembly file, Lean-4-verify, and emit .so + cert.
   optimize-elf <path.so>    Extract .text from a real ELF64 .so, optimize, Lean-4-verify, emit opt .so + cert.
   verify-proof <kernel_id>  Re-run Lean 4 `lake build` and `#print axioms` audit on an existing kernel.
@@ -19,7 +20,7 @@ from typing import List, Optional, Sequence
 
 from optproof.benchmarks import BENCHMARKS
 from optproof.optimizer import optimize_program
-from optproof.proof_gen import _module_leaf_from_id
+from optproof.proof_gen import _module_leaf_from_id, detect_memory_requirements
 from optproof.sbpf import (
     Instr,
     extract_text_from_elf64,
@@ -34,6 +35,7 @@ from optproof.verifier import (
     _git_head,
     audit_existing_module,
     build_whole_library,
+    to_repo_relative,
     update_umbrella_imports,
     verify_optimization,
 )
@@ -69,7 +71,7 @@ def _clean_transient_module(module_name: str, preserved_modules: set[str]) -> No
     if lean_file.exists():
         lean_file.unlink()
     build_lib = LEAN_PROJECT_DIR / ".lake" / "build" / "lib" / "lean" / "EuclidOptProof" / "Verified"
-    for ext in (".olean", ".ilean", ".trace", ".olean.hash"):
+    for ext in (".olean", ".ilean", ".trace", ".olean.hash", ".ilean.hash", ".hash"):
         p = build_lib / f"{mod_leaf}{ext}"
         if p.exists():
             p.unlink()
@@ -112,15 +114,23 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
     certs: List[ProofCertificate] = []
     verified_modules: List[str] = []
 
-    print(f"Euclid OptProof — Running Formal Verification Suite ({len(BENCHMARKS)} kernels)")
-    print("=" * 84)
+    reg_total = sum(1 for b in BENCHMARKS if getattr(b, "kernel_kind", "register") == "register")
+    mem_total = sum(1 for b in BENCHMARKS if getattr(b, "kernel_kind", "register") == "memory")
+    print(
+        f"Euclid OptProof v2 — Running Formal Verification Suite "
+        f"({len(BENCHMARKS)} kernels: {reg_total} register + {mem_total} memory)"
+    )
+    print("=" * 94)
 
     for b in BENCHMARKS:
+        k_kind = getattr(b, "kernel_kind", "register")
+        k_mem = getattr(b, "mem_size", 0)
         ref_prog = b.ref_program()
         rep = optimize_program(
             ref_prog,
             input_regs=b.input_regs,
             fuzz_cases=args.fuzz_cases,
+            mem_size=k_mem,
         )
         if not rep.fuzz_ok:
             print(f"[FAIL-FUZZ] {b.kernel_id}: {rep.fuzz_error}", file=sys.stderr)
@@ -142,6 +152,8 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
             rust_motivation=b.rust_motivation,
             ref_elf_path=ref_so,
             opt_elf_path=opt_so,
+            kernel_kind=k_kind,
+            mem_size=k_mem,
         )
         certs.append(cert)
         if cert.verified:
@@ -150,8 +162,9 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
         else:
             status = "REJECTED"
 
+        kind_tag = f"mem:{cert.mem_size}B" if cert.kernel_kind == "memory" else "reg    "
         print(
-            f"  [{status:8s}] {b.kernel_id:28s} "
+            f"  [{status:8s}] [{kind_tag}] {b.kernel_id:28s} "
             f"CU: {cert.ref_max_cu:2d} -> {cert.opt_max_cu:2d} "
             f"(-{cert.worst_case_cu_saved:2d} CU, -{cert.worst_case_pct_saved:5.1f}%) | "
             f"Bytes: {cert.ref_size_bytes:3d} -> {cert.opt_size_bytes:3d} | "
@@ -169,6 +182,9 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
 
     total_kernels = len(certs)
     verified_count = sum(1 for c in certs if c.verified)
+    register_kernels = [c for c in certs if c.kernel_kind == "register"]
+    memory_kernels = [c for c in certs if c.kernel_kind == "memory"]
+
     total_ref_cu = sum(c.ref_max_cu for c in certs)
     total_opt_cu = sum(c.opt_max_cu for c in certs)
     total_cu_saved = total_ref_cu - total_opt_cu
@@ -192,6 +208,7 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
 
     summary = {
         "project": "Euclid OptProof",
+        "version": "2.0",
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "lean_toolchain": toolchain,
         "lean_svm_commit": svm_commit,
@@ -199,6 +216,10 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
         "whole_library_build_sec": whole_sec,
         "total_kernels": total_kernels,
         "verified_count": verified_count,
+        "register_kernels_count": len(register_kernels),
+        "register_verified_count": sum(1 for c in register_kernels if c.verified),
+        "memory_kernels_count": len(memory_kernels),
+        "memory_verified_count": sum(1 for c in memory_kernels if c.verified),
         "all_verified": (verified_count == total_kernels) and whole_ok,
         "zero_sorry_all": all(c.zero_sorry for c in certs),
         "axioms_clean_all": all(c.axioms_clean for c in certs),
@@ -225,9 +246,11 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
 
     summary_path.write_text(json.dumps(summary, indent=2))
 
-    print("=" * 84)
+    print("=" * 94)
     print(
-        f"Summary: {verified_count}/{total_kernels} VERIFIED | "
+        f"Summary: {verified_count}/{total_kernels} VERIFIED "
+        f"({summary['register_verified_count']}/{summary['register_kernels_count']} reg, "
+        f"{summary['memory_verified_count']}/{summary['memory_kernels_count']} mem) | "
         f"Whole-lib build: {'PASS' if whole_ok else 'FAIL'} ({whole_sec:.2f}s) | "
         f"Worst-case CUs: {total_ref_cu} -> {total_opt_cu} (-{total_cu_saved} CUs, -{agg_cu_pct:.1f}% agg / -{avg_cu_pct:.1f}% avg)"
     )
@@ -236,7 +259,7 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
         f"ELF64 .so size: {total_ref_elf_bytes} -> {total_opt_elf_bytes} B (-{total_elf_bytes_saved} B, -{agg_elf_size_pct:.1f}%) | "
         f"Total Lean 4 time: {total_verif_sec:.2f}s"
     )
-    print(f"Master summary written to: {summary_path}")
+    print(f"Master summary written to: {to_repo_relative(summary_path)}")
     if not whole_ok:
         print(f"Whole-library build output:\n{whole_out}", file=sys.stderr)
         return 1
@@ -254,11 +277,21 @@ def _run_single_optimization(
     fuzz_cases: int,
     ref_elf_source: Optional[Path] = None,
     keep_in_project: bool = False,
+    mem_size: int = 0,
 ) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
+    inferred_kind, inferred_mem = detect_memory_requirements(ref_prog, ref_prog)
+    eff_mem = max(mem_size, inferred_mem) if inferred_kind == "memory" else mem_size
+    eff_kind = "memory" if eff_mem > 0 else "register"
+
     inferred_regs = input_regs if input_regs is not None else _infer_input_regs(ref_prog)
 
-    rep = optimize_program(ref_prog, input_regs=inferred_regs, fuzz_cases=fuzz_cases)
+    rep = optimize_program(
+        ref_prog,
+        input_regs=inferred_regs,
+        fuzz_cases=fuzz_cases,
+        mem_size=eff_mem,
+    )
     if not rep.fuzz_ok:
         print(f"[FAIL-FUZZ] {name}: {rep.fuzz_error}", file=sys.stderr)
         return 1
@@ -272,7 +305,6 @@ def _run_single_optimization(
     write_minimal_elf64(rep.opt_prog, opt_so)
 
     preserved = _umbrella_imported_modules()
-    # Avoid colliding with a registered suite module name unless explicitly requested
     proof_kernel_id = name
     mod_name = f"EuclidOptProof.Verified.{_module_leaf_from_id(proof_kernel_id)}"
     if (not keep_in_project) and (mod_name in preserved):
@@ -288,23 +320,26 @@ def _run_single_optimization(
         out_cert_path=None,
         ref_elf_path=ref_so,
         opt_elf_path=opt_so,
+        kernel_kind=eff_kind,
+        mem_size=eff_mem,
     )
 
-    # Copy synthesized Lean proof into out_dir so out_dir is completely self-contained
     lean_src_path = Path(cert.lean_file)
+    if not lean_src_path.is_absolute():
+        lean_src_path = ROOT_DIR / lean_src_path
     exported_lean = out_dir / f"{name}.lean"
     if lean_src_path.exists():
         shutil.copy2(lean_src_path, exported_lean)
     if not keep_in_project:
         _clean_transient_module(cert.lean_module, preserved)
-        cert.lean_file = str(exported_lean)
+        cert.lean_file = to_repo_relative(exported_lean)
 
     cert.kernel_id = name
     cert_path.write_text(json.dumps(cert.to_dict(), indent=2))
 
     status = "VERIFIED" if cert.verified else "REJECTED"
     print(
-        f"[{status}] {name} | CU: {cert.ref_max_cu} -> {cert.opt_max_cu} "
+        f"[{status}] {name} ({cert.kernel_kind}) | CU: {cert.ref_max_cu} -> {cert.opt_max_cu} "
         f"(-{cert.worst_case_cu_saved} CU, -{cert.worst_case_pct_saved:.1f}%) | "
         f"Lean 4: {cert.verification_time_sec:.2f}s"
     )
@@ -337,6 +372,7 @@ def cmd_optimize_asm(args: argparse.Namespace) -> int:
         fuzz_cases=args.fuzz_cases,
         ref_elf_source=None,
         keep_in_project=args.keep_in_project,
+        mem_size=args.mem_size,
     )
 
 
@@ -363,6 +399,7 @@ def cmd_optimize_elf(args: argparse.Namespace) -> int:
         fuzz_cases=args.fuzz_cases,
         ref_elf_source=elf_path,
         keep_in_project=args.keep_in_project,
+        mem_size=args.mem_size,
     )
 
 
@@ -386,7 +423,7 @@ def cmd_verify_proof(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="optproof.cli",
-        description="Euclid OptProof — Proof-Carrying Solana sBPF Superoptimizer & Lean 4 Verifier",
+        description="Euclid OptProof v2 — Proof-Carrying Solana sBPF Superoptimizer & Lean 4 Verifier",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -403,6 +440,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_asm.add_argument("--out-dir", default=None, help="Directory for output .so, .lean, and certificate JSON")
     p_asm.add_argument("--input-regs", default=None, help="Comma-separated input register indices (e.g. 1,2)")
     p_asm.add_argument("--fuzz-cases", type=int, default=10_000, help="Random 64-bit fuzz inputs")
+    p_asm.add_argument("--mem-size", type=int, default=0, help="Account buffer size in bytes (auto-inferred if 0)")
     p_asm.add_argument("--keep-in-project", action="store_true", help="Keep Lean module inside lean_project/")
     p_asm.set_defaults(func=cmd_optimize_asm)
 
@@ -412,6 +450,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_elf.add_argument("--out-dir", default=None, help="Directory for output .so, .lean, and certificate JSON")
     p_elf.add_argument("--input-regs", default=None, help="Comma-separated input register indices (e.g. 1,2)")
     p_elf.add_argument("--fuzz-cases", type=int, default=10_000, help="Random 64-bit fuzz inputs")
+    p_elf.add_argument("--mem-size", type=int, default=0, help="Account buffer size in bytes (auto-inferred if 0)")
     p_elf.add_argument("--keep-in-project", action="store_true", help="Keep Lean module inside lean_project/")
     p_elf.set_defaults(func=cmd_optimize_elf)
 

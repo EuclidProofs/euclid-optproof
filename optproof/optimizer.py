@@ -1,20 +1,27 @@
 """Multi-pass Solana sBPF Compute-Unit (CU) Superoptimizer with 10k-input differential pre-fuzzing.
 
-Applies semantics-preserving rewrites (strength reduction, branch-to-branchless lowering,
-tick/alignment floor-ceil lowering, shift-mask elimination, algebraic folding, copy
-coalescing, and backward dead-register elimination) with exact CFG label re-indexing,
-then pre-validates across adversarial 64-bit inputs before handing off to the Lean 4
-refinement proof synthesizer.
+Applies semantics-preserving rewrites:
+  - Strength reduction (power-of-2 div/mod/mul -> shifts/masks)
+  - Algebraic identities, constant folding, shift-mask elimination, inverse cancellation
+  - Branch-to-branchless lowering (floor-div, align-up, floor-align, zero-guard, bitfield)
+  - Memory-aware passes (M1 redundant load elimination, M2 store-to-load forwarding,
+    M3 dead store elimination)
+  - Forward copy propagation, load/copy coalescing, basic-block r0 retargeting, and DCE
+with exact CFG label re-indexing, then pre-validates across 10,000+ adversarial & random
+64-bit register and account-buffer inputs before handing off to the Lean 4 proof synthesizer.
 """
 
 from __future__ import annotations
 
 import random
+import struct
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from optproof.sbpf import (
+    INPUT_REGION_START,
     MASK64,
+    MEM_SZ_BYTES,
     Instr,
     alu64_imm,
     alu64_reg,
@@ -46,6 +53,20 @@ def _u64_fits_sx32(val: int) -> Optional[int]:
     if _fits_i32(signed) and sx32(u32_from_signed(signed)) == v:
         return signed
     return None
+
+
+def _mem_may_overlap(base1: int, off1: int, op1: str, base2: int, off2: int, op2: str) -> bool:
+    """Conservative alias check between two memory accesses.
+
+    Two accesses on the same unmodified base register with non-negative offsets are provably
+    disjoint when their byte intervals `[off, off + sz)` do not intersect. Accesses with
+    different base registers or negative offsets are conservatively treated as may-alias.
+    """
+    if base1 != base2 or off1 < 0 or off2 < 0:
+        return True
+    sz1 = MEM_SZ_BYTES[op1]
+    sz2 = MEM_SZ_BYTES[op2]
+    return not (off1 + sz1 <= off2 or off2 + sz2 <= off1)
 
 
 @dataclass
@@ -530,11 +551,11 @@ def _pass_branchless_idioms(prog: List[Instr], log: List[str]) -> Tuple[List[Ins
                     )
                     return _replace_slice(prog, i, i + 3, repl), True
 
-        # Pattern 3: Redundant zero-input early-exit guard on straight-line homogeneous tail
+        # Pattern 3: Redundant zero-input early-exit guard on straight-line pure-register tail
         #   0: jne   r_in, 0, +2
         #   1: mov64 r0, 0
         #   2: exit
-        #   3..: straight-line ops ending in exit where r_in=0 evaluates r0=0 in <= 3 CUs
+        #   3..: straight-line pure-ALU ops ending in exit where r_in=0 evaluates r0=0 in <= 3 CUs
         if i == 0 and i + 2 < n:
             p0, p1, p2 = prog[0], prog[1], prog[2]
             if (
@@ -545,9 +566,7 @@ def _pass_branchless_idioms(prog: List[Instr], log: List[str]) -> Tuple[List[Ins
                 and p2.kind == "exit"
             ):
                 tail = prog[3:]
-                # Verify tail has no jumps, depends ONLY on p0.dst (no uninitialized read of any other reg
-                # including r0!), evaluates r0=0 on p0.dst=0, and executes in <= 3 CUs (no CU regression!).
-                if tail and all(ins.kind not in ("ja", "jmp64") for ins in tail):
+                if tail and all(ins.kind not in ("ja", "jmp64", "load", "store") for ins in tail):
                     written: Set[int] = set()
                     reads_other = False
                     for ins in tail:
@@ -602,13 +621,130 @@ def _pass_branchless_idioms(prog: List[Instr], log: List[str]) -> Tuple[List[Ins
     return prog, False
 
 
+def _pass_memory_opt(prog: List[Instr], log: List[str]) -> Tuple[List[Instr], bool]:
+    """Strictly sound basic-block memory optimizations for Solana sBPF account buffers:
+
+    - Pass M1: Redundant Load Elimination (same base, offset, size with no intervening clobber)
+    - Pass M2: Store-to-Load Forwarding (64-bit `stxdw`/`stdw` -> `ldxdw` on same slot)
+    - Pass M3: Dead Store Elimination (earlier store overwritten by later store on exact same slot)
+    """
+    targets = _incoming_jump_targets(prog)
+    n = len(prog)
+
+    # Pass M3: Dead Store Elimination (run first so dead stores don't block load passes)
+    for i in range(n):
+        ins = prog[i]
+        if ins.kind != "store" or ins.off < 0:
+            continue
+        base, off, sz_op = ins.dst, ins.off, ins.op
+        for j in range(i + 1, n):
+            if j in targets:
+                break
+            nxt = prog[j]
+            if nxt.kind in ("ja", "jmp64", "exit"):
+                break
+            if nxt.kind == "store":
+                if nxt.dst == base and nxt.off == off and nxt.op == sz_op:
+                    log.append(
+                        f"mem_dse: eliminated dead store `{ins.to_asm()}` at pc {i} "
+                        f"(overwritten by `{nxt.to_asm()}` at pc {j})"
+                    )
+                    return _replace_slice(prog, i, i + 1, []), True
+                if _mem_may_overlap(base, off, sz_op, nxt.dst, nxt.off, nxt.op):
+                    break
+            elif nxt.kind == "load":
+                assert nxt.src_reg is not None
+                if _mem_may_overlap(base, off, sz_op, nxt.src_reg, nxt.off, nxt.op):
+                    break
+            if nxt.writes_reg() == base:
+                break
+
+    # Pass M2: Store-to-Load Forwarding (64-bit `stxdw`/`stdw` -> `ldxdw` on exact same slot)
+    for i in range(n):
+        ins = prog[i]
+        if ins.kind != "store" or ins.op != "q" or ins.off < 0:
+            continue
+        base, off = ins.dst, ins.off
+        val_reg = ins.src_reg
+        for j in range(i + 1, n):
+            if j in targets:
+                break
+            nxt = prog[j]
+            if nxt.kind in ("ja", "jmp64", "exit"):
+                break
+            if nxt.kind == "load" and nxt.op == "q" and nxt.src_reg == base and nxt.off == off:
+                if val_reg is not None:
+                    if nxt.dst == val_reg:
+                        log.append(
+                            f"mem_store_fwd: dropped self-reload `{nxt.to_asm()}` at pc {j} "
+                            f"(forwarded from `{ins.to_asm()}` at pc {i})"
+                        )
+                        return _replace_slice(prog, j, j + 1, []), True
+                    repl = [alu64_reg("mov", nxt.dst, val_reg)]
+                    log.append(
+                        f"mem_store_fwd: forwarded `{ins.to_asm()}` -> `{repl[0].to_asm()}` "
+                        f"(replaced `{nxt.to_asm()}` at pc {j})"
+                    )
+                    return _replace_slice(prog, j, j + 1, repl), True
+                repl = [alu64_imm("mov", nxt.dst, to_i32(ins.imm))]
+                log.append(
+                    f"mem_store_fwd: forwarded `{ins.to_asm()}` -> `{repl[0].to_asm()}` "
+                    f"(replaced `{nxt.to_asm()}` at pc {j})"
+                )
+                return _replace_slice(prog, j, j + 1, repl), True
+            if nxt.kind == "store":
+                if _mem_may_overlap(base, off, "q", nxt.dst, nxt.off, nxt.op):
+                    break
+            w = nxt.writes_reg()
+            if w == base or (val_reg is not None and w == val_reg):
+                break
+
+    # Pass M1: Redundant Load Elimination (same base, offset, size)
+    for i in range(n):
+        ins = prog[i]
+        if ins.kind != "load" or ins.off < 0:
+            continue
+        assert ins.src_reg is not None
+        base, off, sz_op, loaded_reg = ins.src_reg, ins.off, ins.op, ins.dst
+        if loaded_reg == base:
+            # `ldxdw r1, [r1+0]` overwrites its own base pointer
+            continue
+        for j in range(i + 1, n):
+            if j in targets:
+                break
+            nxt = prog[j]
+            if nxt.kind in ("ja", "jmp64", "exit"):
+                break
+            if nxt.kind == "load" and nxt.op == sz_op and nxt.src_reg == base and nxt.off == off:
+                if nxt.dst == loaded_reg:
+                    log.append(
+                        f"mem_rle: dropped duplicate load `{nxt.to_asm()}` at pc {j} "
+                        f"(already in r{loaded_reg} from pc {i})"
+                    )
+                    return _replace_slice(prog, j, j + 1, []), True
+                repl = [alu64_reg("mov", nxt.dst, loaded_reg)]
+                log.append(
+                    f"mem_rle: replaced redundant `{nxt.to_asm()}` at pc {j} with `{repl[0].to_asm()}`"
+                )
+                return _replace_slice(prog, j, j + 1, repl), True
+            if nxt.kind == "store":
+                if _mem_may_overlap(base, off, sz_op, nxt.dst, nxt.off, nxt.op):
+                    break
+            w = nxt.writes_reg()
+            if w == base or w == loaded_reg:
+                break
+
+    return prog, False
+
+
 def _pass_copy_coalesce_and_dce(prog: List[Instr], log: List[str]) -> Tuple[List[Instr], bool]:
-    """Straight-line copy propagation + backward live-register dead code elimination."""
+    """Basic-block copy propagation, load/copy coalescing, r0 retargeting, and backward DCE."""
     targets = _incoming_jump_targets(prog)
     _, live_out = _compute_liveness(prog)
     n = len(prog)
 
-    # 1. Delete dead writes (cannot fault: exclude div/mod by reg or imm==0 which could divideByZero)
+    # 1. Delete dead register writes (never deletes `store` since store.writes_reg() is None;
+    #    excludes div/mod that could fault on divideByZero)
     for i, ins in enumerate(prog):
         w = ins.writes_reg()
         if w is not None and w not in live_out[i]:
@@ -619,11 +755,22 @@ def _pass_copy_coalesce_and_dce(prog: List[Instr], log: List[str]) -> Tuple[List
                 log.append(f"dce: removed dead write `{ins.to_asm()}` at pc {i}")
                 return _replace_slice(prog, i, i + 1, []), True
 
-    # 2. Local copy coalescing inside basic blocks:
+    # 2. Local adjacent coalescing inside basic blocks:
     for i in range(n - 1):
         if (i + 1) in targets:
             continue
         p0, p1 = prog[i], prog[i + 1]
+        # `load op tmp, [base+off]; mov64 dst, tmp` when tmp is dead -> `load op dst, [base+off]`
+        if (
+            p0.kind == "load"
+            and p1.kind == "alu64" and p1.op == "mov" and p1.src_reg == p0.dst
+            and p1.dst != p0.dst
+            and p0.dst not in live_out[i + 1]
+        ):
+            repl = [Instr(kind="load", op=p0.op, dst=p1.dst, src_reg=p0.src_reg, off=p0.off)]
+            log.append(f"load_coalesce: fused `{p0.to_asm()}; {p1.to_asm()}` -> `{repl[0].to_asm()}`")
+            return _replace_slice(prog, i, i + 2, repl), True
+
         # `mov64 tmp, src; mov64 dst, tmp` when tmp is dead after i+1 -> `mov64 dst, src`
         if (
             p0.kind == "alu64" and p0.op == "mov" and p0.src_reg is not None
@@ -652,7 +799,48 @@ def _pass_copy_coalesce_and_dce(prog: List[Instr], log: List[str]) -> Tuple[List
             log.append(f"copy_prop: propagated r{p0.src_reg} through dead r{p0.dst} into `{repl[0].to_asm()}`")
             return _replace_slice(prog, i, i + 2, repl), True
 
-    # 3. Basic-block register retargeting for chains ending in `mov64 r0, tmp`:
+        # Propagate `mov64 tmp, src` into a following `store op [base+off], tmp` (when tmp != base and tmp dead)
+        if (
+            p0.kind == "alu64" and p0.op == "mov" and p0.src_reg is not None
+            and p1.kind == "store" and p1.src_reg == p0.dst and p1.dst != p0.dst
+            and p0.dst not in live_out[i + 1]
+        ):
+            repl = [Instr(kind="store", op=p1.op, dst=p1.dst, src_reg=p0.src_reg, off=p1.off)]
+            log.append(f"copy_prop: propagated r{p0.src_reg} through dead r{p0.dst} into `{repl[0].to_asm()}`")
+            return _replace_slice(prog, i, i + 2, repl), True
+
+    # 3. Intra-block forward copy propagation for `mov64 tmp, src`:
+    #    Substitute `tmp -> src` in read positions down the same basic block until `tmp` or `src`
+    #    is overwritten; once all uses are substituted, DCE deletes the dead `mov64 tmp, src`.
+    for i in range(n - 1):
+        p0 = prog[i]
+        if not (p0.kind == "alu64" and p0.op == "mov" and p0.src_reg is not None and p0.dst != p0.src_reg):
+            continue
+        tmp, src = p0.dst, p0.src_reg
+        for j in range(i + 1, n):
+            if j in targets:
+                break
+            nxt = prog[j]
+            if nxt.kind in ("ja", "jmp64", "exit"):
+                break
+            # Substitute read-only occurrences of `tmp` with `src`
+            if nxt.kind == "alu64" and nxt.src_reg == tmp and nxt.dst != tmp:
+                repl = [alu64_reg(nxt.op, nxt.dst, src)]
+                log.append(f"copy_prop_fwd: substituted r{tmp} -> r{src} in `{nxt.to_asm()}` at pc {j}")
+                return _replace_slice(prog, j, j + 1, repl), True
+            if nxt.kind == "store" and nxt.src_reg == tmp and nxt.dst != tmp:
+                repl = [Instr(kind="store", op=nxt.op, dst=nxt.dst, src_reg=src, off=nxt.off)]
+                log.append(f"copy_prop_fwd: substituted r{tmp} -> r{src} in `{nxt.to_asm()}` at pc {j}")
+                return _replace_slice(prog, j, j + 1, repl), True
+            if nxt.kind == "load" and nxt.src_reg == tmp:
+                repl = [Instr(kind="load", op=nxt.op, dst=nxt.dst, src_reg=src, off=nxt.off)]
+                log.append(f"copy_prop_fwd: substituted r{tmp} -> r{src} in `{nxt.to_asm()}` at pc {j}")
+                return _replace_slice(prog, j, j + 1, repl), True
+            w = nxt.writes_reg()
+            if w == tmp or w == src:
+                break
+
+    # 4. Basic-block register retargeting for chains ending in `mov64 r0, tmp`:
     #    If `[start..i]` is a single-entry straight-line chain of ALU/NEG ops defining `tmp`
     #    starting at `mov64 tmp, ...` (without reading `r0` or old `tmp`), and `tmp` is dead
     #    after `i+1: mov64 r0, tmp`, rewrite the chain directly into `r0` and eliminate the mov.
@@ -725,8 +913,9 @@ def fuzz_equivalence(
     input_regs: Sequence[int] = (1, 2),
     num_random: int = 10_000,
     seed: int = 20261130,
+    mem_size: int = 0,
 ) -> Tuple[bool, int, Optional[str]]:
-    """Adversarial + random 64-bit fuzz pre-check before Lean 4 formal proof generation."""
+    """Adversarial + random 64-bit register & account-buffer fuzz pre-check before Lean 4 proof gen."""
     edge_vals = [
         0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 31, 32, 63, 64, 127, 128, 255, 256,
         1000, 1023, 1024, 9999, 10_000, 65535, 65536,
@@ -740,21 +929,73 @@ def fuzz_equivalence(
     rng = random.Random(seed)
     tested = 0
 
-    def check_case(regs_map: Dict[int, int]) -> Optional[str]:
+    def check_case(regs_map: Dict[int, int], mem_buf: Optional[bytes] = None) -> Optional[str]:
         nonlocal tested
-        r_ref = execute_sbpf_v0(ref_prog, regs_map)
-        r_opt = execute_sbpf_v0(opt_prog, regs_map)
+        r_ref = execute_sbpf_v0(ref_prog, regs_map, mem_buf=mem_buf)
+        r_opt = execute_sbpf_v0(opt_prog, regs_map, mem_buf=mem_buf)
         tested += 1
         if r_ref.status == "exit":
             if r_opt.status != "exit":
                 return f"opt faulted ({r_opt.fault_reason}) on inputs {regs_map} where ref exited"
             if r_opt.r0 != r_ref.r0:
                 return f"r0 mismatch on inputs {regs_map}: ref=0x{r_ref.r0:x}, opt=0x{r_opt.r0:x}"
+            if mem_buf is not None and r_opt.mem_out != r_ref.mem_out:
+                return (
+                    f"memory mismatch on inputs {regs_map}: "
+                    f"ref={r_ref.mem_out.hex() if r_ref.mem_out is not None else None}, "
+                    f"opt={r_opt.mem_out.hex() if r_opt.mem_out is not None else None}"
+                )
             if r_opt.cu_used > r_ref.cu_used:
                 return f"CU regression on inputs {regs_map}: ref={r_ref.cu_used}, opt={r_opt.cu_used}"
         return None
 
-    # Exhaustive edge-value tests (including wraparound boundaries on all input regs)
+    if mem_size > 0:
+        num_qwords = mem_size // 8
+        extra_regs = [r for r in input_regs if r != 1]
+
+        def make_buf(qwords: Sequence[int]) -> bytes:
+            raw = bytearray(mem_size)
+            for idx, val in enumerate(qwords[:num_qwords]):
+                struct.pack_into("<Q", raw, idx * 8, val & MASK64)
+            return bytes(raw)
+
+        # Edge-value account buffers (all-zero, all-FF, boundary values across every 8-byte slot)
+        edge_mem_cases: List[bytes] = [
+            bytes(mem_size),
+            bytes([0xFF] * mem_size),
+        ]
+        for v in edge_vals:
+            edge_mem_cases.append(make_buf([v] * num_qwords))
+            for slot in range(num_qwords):
+                qw = [0] * num_qwords
+                qw[slot] = v
+                edge_mem_cases.append(make_buf(qw))
+        for v1 in edge_vals_r2[:8]:
+            for v2 in edge_vals_r2[:8]:
+                qw = [v1 if idx % 2 == 0 else v2 for idx in range(num_qwords)]
+                edge_mem_cases.append(make_buf(qw))
+
+        for mb in edge_mem_cases:
+            regs_map = {1: INPUT_REGION_START}
+            for er in extra_regs:
+                regs_map[er] = 0
+            err = check_case(regs_map, mem_buf=mb)
+            if err:
+                return False, tested, err
+
+        # Random 64-bit account-buffer fuzzing
+        for _ in range(num_random):
+            mb = rng.randbytes(mem_size)
+            regs_map = {1: INPUT_REGION_START}
+            for er in extra_regs:
+                regs_map[er] = rng.getrandbits(64)
+            err = check_case(regs_map, mem_buf=mb)
+            if err:
+                return False, tested, err
+
+        return True, tested, None
+
+    # Pure-register exhaustive edge-value tests
     for v1 in edge_vals:
         if len(input_regs) > 1:
             for v2 in edge_vals_r2:
@@ -769,7 +1010,7 @@ def fuzz_equivalence(
             if err:
                 return False, tested, err
 
-    # Random 64-bit fuzzing
+    # Random 64-bit register fuzzing
     for _ in range(num_random):
         regs_map = {r: rng.getrandbits(64) for r in input_regs}
         err = check_case(regs_map)
@@ -782,8 +1023,9 @@ def fuzz_equivalence(
 def optimize_program(
     ref_prog: Sequence[Instr],
     input_regs: Sequence[int] = (1, 2),
-    max_iterations: int = 32,
+    max_iterations: int = 48,
     fuzz_cases: int = 10_000,
+    mem_size: int = 0,
 ) -> OptimizationReport:
     """Run fixpoint sBPF optimization passes + 10k-input differential fuzz validation."""
     cur = list(ref_prog)
@@ -793,6 +1035,7 @@ def optimize_program(
         _pass_strength_reduction,
         _pass_algebraic_identities,
         _pass_branchless_idioms,
+        _pass_memory_opt,
         _pass_copy_coalesce_and_dce,
     ]
 
@@ -808,7 +1051,13 @@ def optimize_program(
 
     ref_min, ref_max, _ = analyze_cu_bounds(ref_prog)
     opt_min, opt_max, _ = analyze_cu_bounds(cur)
-    ok, tested, err = fuzz_equivalence(ref_prog, cur, input_regs=input_regs, num_random=fuzz_cases)
+    ok, tested, err = fuzz_equivalence(
+        ref_prog,
+        cur,
+        input_regs=input_regs,
+        num_random=fuzz_cases,
+        mem_size=mem_size,
+    )
 
     return OptimizationReport(
         ref_prog=list(ref_prog),

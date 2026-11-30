@@ -21,6 +21,8 @@ class BenchmarkKernel:
     rust_motivation: str
     input_regs: tuple[int, ...]
     ref_asm: str
+    kernel_kind: str = "register"  # "register" or "memory"
+    mem_size: int = 0  # flat Solana input account buffer size in bytes at r1 = 0x400000000
 
     def ref_program(self) -> List[Instr]:
         return parse_asm(self.ref_asm)
@@ -215,6 +217,143 @@ BENCHMARKS: List[BenchmarkKernel] = [
             exit
         """,
     ),
+    BenchmarkKernel(
+        kernel_id="pinocchio_vault_deposit_fee",
+        title="Pinocchio Vault Deposit & Protocol Fee Account Update",
+        category="Memory / Vault Account",
+        description=(
+            "Memory-mutating Pinocchio vault deposit handler operating on a 32-byte Solana "
+            "account buffer at r1: loads deposit [r1+0], vault balance [r1+8], and fee accumulator "
+            "[r1+16]; collapses branchy /1024 fee computation, dead intermediate fee store, and "
+            "redundant deposit reload while updating [r1+8] and [r1+16] byte-for-byte identically."
+        ),
+        rust_motivation="Eliminates branchy /1024 fee math, dead store to fee slot, and redundant account reload.",
+        input_regs=(1,),
+        kernel_kind="memory",
+        mem_size=32,
+        ref_asm="""
+            ldxdw r2, [r1+0]
+            ldxdw r3, [r1+8]
+            ldxdw r8, [r1+16]
+            mov64 r4, r2
+            mov64 r5, r2
+            mod64 r5, 1024
+            jeq   r5, 0, +1
+            sub64 r4, r5
+            div64 r4, 1024
+            stxdw [r1+16], r4
+            ldxdw r6, [r1+0]
+            add64 r3, r6
+            sub64 r3, r4
+            stxdw [r1+8], r3
+            add64 r8, r4
+            stxdw [r1+16], r8
+            mov64 r0, 0
+            exit
+        """,
+    ),
+    BenchmarkKernel(
+        kernel_id="anchor_account_header_bump",
+        title="Anchor Account Header Alignment & Flag Normalization",
+        category="Memory / Account Header",
+        description=(
+            "Memory-mutating Anchor zero-copy account header bump operating on a 32-byte account "
+            "buffer at r1: loads data_len [r1+0] and flags [r1+8], collapses branchy 8-byte alignment "
+            "round-up, dead pre-alignment write, redundant bitmask-after-shift, and store-to-load "
+            "reload; writes aligned length [r1+0] & normalized flags [r1+8] and returns aligned length."
+        ),
+        rust_motivation="Eliminates dead header write, alignment branch, redundant mask, and store-to-load stall.",
+        input_regs=(1,),
+        kernel_kind="memory",
+        mem_size=32,
+        ref_asm="""
+            ldxdw r2, [r1+0]
+            ldxdw r5, [r1+8]
+            stxdw [r1+0], r2
+            mov64 r4, r2
+            mov64 r3, r2
+            mod64 r3, 8
+            jeq   r3, 0, +2
+            add64 r4, 8
+            sub64 r4, r3
+            stxdw [r1+0], r4
+            and64 r5, 65280
+            rsh64 r5, 8
+            and64 r5, 255
+            stxdw [r1+8], r5
+            ldxdw r0, [r1+0]
+            exit
+        """,
+    ),
+    BenchmarkKernel(
+        kernel_id="clob_order_slot_update",
+        title="CLOB Orderbook Slot Tick-Floor & Notional Update",
+        category="Memory / CLOB Account",
+        description=(
+            "Memory-mutating CLOB orderbook slab update on a 32-byte account slot at r1: loads "
+            "order qty [r1+0] and raw tick [r1+8], collapses branchy 16-unit tick floor alignment, "
+            "dead pre-floor tick store, temp register spill, and redundant qty reload; writes "
+            "aligned tick [r1+8] and scaled notional [r1+16] while returning 0."
+        ),
+        rust_motivation="Eliminates tick-floor branch, dead tick store, register spill, and redundant qty reload.",
+        input_regs=(1,),
+        kernel_kind="memory",
+        mem_size=32,
+        ref_asm="""
+            ldxdw r2, [r1+0]
+            ldxdw r4, [r1+8]
+            stxdw [r1+8], r4
+            mov64 r5, r4
+            mov64 r3, r4
+            mod64 r3, 16
+            jeq   r3, 0, +1
+            sub64 r5, r3
+            mov64 r6, r5
+            stxdw [r1+8], r6
+            ldxdw r7, [r1+0]
+            mul64 r7, 16
+            add64 r7, r6
+            stxdw [r1+16], r7
+            mov64 r0, 0
+            exit
+        """,
+    ),
+    BenchmarkKernel(
+        kernel_id="spl_balance_split_transfer",
+        title="Pinocchio SPL Balance Split Transfer & Audit Log",
+        category="Memory / Token Transfer",
+        description=(
+            "Memory-mutating Pinocchio SPL token transfer-with-split on a 32-byte account buffer "
+            "at r1: loads src balance [r1+0], dst balance [r1+8], and transfer amount [r1+16]; "
+            "collapses branchy half-split, dead intermediate log store, redundant amount reload, "
+            "and store-to-load reload while updating [r1+0], [r1+8], and [r1+24] byte-identically."
+        ),
+        rust_motivation="Fuses SPL split transfer hot path via branchless shift, DSE, RLE, and store forwarding.",
+        input_regs=(1,),
+        kernel_kind="memory",
+        mem_size=32,
+        ref_asm="""
+            ldxdw r2, [r1+0]
+            ldxdw r3, [r1+8]
+            ldxdw r4, [r1+16]
+            mov64 r5, r4
+            mov64 r6, r4
+            and64 r6, 1
+            jeq   r6, 0, +1
+            sub64 r5, 1
+            div64 r5, 2
+            stxdw [r1+24], r4
+            stxdw [r1+24], r5
+            ldxdw r7, [r1+16]
+            sub64 r2, r7
+            stxdw [r1+0], r2
+            ldxdw r8, [r1+24]
+            add64 r3, r8
+            stxdw [r1+8], r3
+            mov64 r0, 0
+            exit
+        """,
+    ),
 ]
 
 
@@ -252,3 +391,39 @@ def adversarial_buggy_pair() -> tuple[List[Instr], List[Instr]]:
         """
     )
     return ref, buggy_opt
+
+
+def adversarial_buggy_memory_pair() -> tuple[List[Instr], List[Instr], int]:
+    """Return `(ref, buggy_opt, mem_size)` where `r0 == 0` matches on EVERY input,
+    `opt_cu <= ref_min_cu`, yet `buggy_opt` corrupts account memory (`+1` written to `[r1+0]`).
+
+    Used by our QA suite to prove BOTH the memory fuzzer AND Lean 4's kernel reject
+    silent Solana account-buffer corruption even when return register `r0` is identical.
+    """
+    ref = parse_asm(
+        """
+        ldxdw r2, [r1+0]
+        mov64 r4, r2
+        mov64 r3, r2
+        mod64 r3, 8
+        jeq   r3, 0, +2
+        add64 r4, 8
+        sub64 r4, r3
+        stxdw [r1+0], r4
+        mov64 r0, 0
+        exit
+        """
+    )
+    # Intentionally buggy: returns identical r0=0 and saves CUs, but adds +1 to stored balance!
+    buggy_opt = parse_asm(
+        """
+        ldxdw r4, [r1+0]
+        add64 r4, 7
+        and64 r4, -8
+        add64 r4, 1
+        stxdw [r1+0], r4
+        mov64 r0, 0
+        exit
+        """
+    )
+    return ref, buggy_opt, 32

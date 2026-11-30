@@ -5,6 +5,7 @@ import EuclidOptProof.Base
 
 Anchor-compiled fixed-point price scaling (`((px * 16) + 0) / 4` with double-shift, redundant `mul 1`, cancelled XOR obfuscation, and temp register spill) folded into minimal shift + move.
 
+- Kernel model: Pure register hot path (`AtEntry`)
 - Reference CU bounds: min `11`, worst-case `11` (11 instrs, 88 bytes)
 - Optimized CU bounds: exact `4` (4 instrs, 32 bytes)
 - Verified worst-case CU savings: `7` CUs (63.6%)
@@ -42,7 +43,7 @@ theorem opt_1 : optProg.instrAt 1 = some (.alu .w64 .lsh 0 (.imm 4)) := by decid
 theorem opt_2 : optProg.instrAt 2 = some (.alu .w64 .rsh 0 (.imm 2)) := by decide
 theorem opt_3 : optProg.instrAt 3 = some (.exit) := by decide
 
-/-- Exact symbolic execution and CU bound of the optimized sBPF kernel. -/
+/-- Exact symbolic execution, memory post-state, and CU bound of the optimized sBPF kernel. -/
 theorem opt_exits (m : Machine) (h : AtEntry m) :
     ∃ m', ExitsIn optProg 4 m m' ∧ m'.getReg 0 = ((m.getReg 1 <<< (4 : U64)) >>> (2 : U64)) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h
@@ -55,7 +56,7 @@ theorem opt_exits (m : Machine) (h : AtEntry m) :
   case hr0 => sbpf_eq
   case hm0 => sbpf_mem
 
-/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & memory equivalence and `opt_cu ≤ n_ref`. -/
+/-- Exhaustive symbolic execution of the reference sBPF kernel across all branches, proving bit-exact `r0` & byte-for-byte memory equivalence and `opt_cu ≤ n_ref`. -/
 theorem ref_exits (m : Machine) (h : AtEntry m) :
     ∃ n m', ExitsIn refProg n m m' ∧ 4 ≤ n ∧ m'.getReg 0 = ((m.getReg 1 <<< (4 : U64)) >>> (2 : U64)) ∧ m'.mem = m.mem := by
   obtain ⟨hpc, hfr⟩ := h
