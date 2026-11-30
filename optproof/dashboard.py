@@ -2596,6 +2596,13 @@ def build_dashboard(
     data = load_dashboard_data(summary_path=summary_path, certs_dir=certs_dir)
     if not charts_only:
         generate_html_report(data, out_html_path=out_html_path)
+        if out_html_path.resolve() == DEFAULT_HTML_PATH.resolve():
+            docs_dir = ROOT_DIR / "docs"
+            docs_dir.mkdir(parents=True, exist_ok=True)
+            (docs_dir / ".nojekyll").write_text("", encoding="utf-8")
+            (docs_dir / "index.html").write_text(
+                out_html_path.read_text(encoding="utf-8"), encoding="utf-8"
+            )
     generate_benchmark_chart(
         data,
         out_png_path=out_png_path,

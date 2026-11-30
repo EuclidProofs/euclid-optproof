@@ -2,6 +2,14 @@
 
 **Proof-Carrying Solana sBPF Superoptimizer & Mechanical Lean 4 Refinement Verifier**
 
+[![Live Verification Terminal](https://img.shields.io/badge/Live_Audit_Terminal-Euclid_OptProof-00e5ff?style=for-the-badge&logoColor=0b0f17)](https://euclidproofs.github.io/euclid-optproof/)
+![Lean 4](https://img.shields.io/badge/Lean_4-nightly--2026--11--17-00e676?style=for-the-badge)
+![Zero Sorry](https://img.shields.io/badge/Proofs-8%2F8_Verified_%C2%B7_0_sorrys-00e676?style=for-the-badge)
+
+> **[Launch the Live Interactive Verification Terminal →](https://euclidproofs.github.io/euclid-optproof/)** — inspect side-by-side sBPF disassembly, SHA-256 ELF64 digests, full zero-`sorry` Lean 4 proofs & `#print axioms` audits, and the Solana Mainnet Priority-Fee ROI Calculator directly in your browser.
+
+![Euclid OptProof Verified Solana sBPF Benchmarks](reports/charts/optproof_benchmarks.png)
+
 Euclid OptProof optimizes compiled Solana sBPF bytecode (`.so` ELF64 binaries or `.s` assembly) to cut Compute Unit (CU) consumption and bytecode size—and **mechanically proves** every optimization bit-for-bit sound across all $2^{64}$ possible 64-bit machine states in **Lean 4** against [`asymmetric-research/lean-svm`](https://github.com/asymmetric-research/lean-svm) (Firedancer-conformance sBPF semantics).
 
 Every verified kernel ships with:
