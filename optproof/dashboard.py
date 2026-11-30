@@ -1,7 +1,8 @@
-"""Euclid OptProof v2 — Institutional Verification Terminal & Benchmark Chart Generator.
+"""Euclid OptProof v3 — Institutional Verification Terminal & Benchmark Chart Generator.
 
-Reads `reports/optproof_summary.json`, `reports/certificates/*.json`, and
-`lean_project/EuclidOptProof/Verified/*.lean` to generate:
+Reads `reports/optproof_summary.json`, `reports/certificates/*.json`,
+`reports/ptoken_elf_audit.json`, and `lean_project/EuclidOptProof/Verified/*.lean`
+to generate:
   1. `reports/optproof_report.html` — self-contained dark-mode interactive verification terminal
   2. `docs/index.html` + `docs/.nojekyll` — synced GitHub Pages mirror
   3. `reports/charts/optproof_benchmarks.png` — high-res 150-DPI 2-panel summary chart
@@ -29,6 +30,7 @@ REPORTS_DIR = ROOT_DIR / "reports"
 DOCS_DIR = ROOT_DIR / "docs"
 DEFAULT_SUMMARY_PATH = REPORTS_DIR / "optproof_summary.json"
 DEFAULT_CERTS_DIR = REPORTS_DIR / "certificates"
+DEFAULT_ELF_AUDIT_PATH = REPORTS_DIR / "ptoken_elf_audit.json"
 DEFAULT_HTML_PATH = REPORTS_DIR / "optproof_report.html"
 DEFAULT_DOCS_HTML_PATH = DOCS_DIR / "index.html"
 DEFAULT_PNG_PATH = REPORTS_DIR / "charts" / "optproof_benchmarks.png"
@@ -189,9 +191,33 @@ def _infer_kernel_kind(
     return "register", 0
 
 
+def _load_elf_audit(
+    elf_audit_path: Path, summary_raw: Dict[str, Any]
+) -> Optional[Dict[str, Any]]:
+    """Load and sanitize the production ELF64 binary audit (`spl_p_token-1.0.0.so`)."""
+    raw: Optional[Dict[str, Any]] = None
+    if elf_audit_path.is_file():
+        try:
+            loaded = json.loads(elf_audit_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                raw = loaded
+        except Exception:
+            raw = None
+    if raw is None and isinstance(summary_raw.get("real_elf_audit"), dict):
+        raw = dict(summary_raw["real_elf_audit"])
+    if raw is None:
+        return None
+
+    sanitized = dict(raw)
+    if "artifact" in sanitized and isinstance(sanitized["artifact"], str):
+        sanitized["artifact"] = _to_repo_relative(sanitized["artifact"])
+    return sanitized
+
+
 def load_dashboard_data(
     summary_path: Path = DEFAULT_SUMMARY_PATH,
     certs_dir: Path = DEFAULT_CERTS_DIR,
+    elf_audit_path: Path = DEFAULT_ELF_AUDIT_PATH,
 ) -> Dict[str, Any]:
     """Load and normalize all OptProof verification artifacts into strict JSON-safe data."""
     summary_raw: Dict[str, Any] = {}
@@ -398,11 +424,12 @@ def load_dashboard_data(
     )
 
     all_axioms = sorted({a for k in kernels for a in k["axioms_used"]})
+    elf_audit = _load_elf_audit(elf_audit_path, summary_raw)
 
     return {
         "meta": {
-            "product": "Euclid OptProof v2",
-            "tagline": "Proof-Carrying Solana sBPF Optimizer (Register + Account-Buffer Memory Proofs)",
+            "product": "Euclid OptProof v3",
+            "tagline": "Proof-Carrying Solana sBPF Optimizer — Register, Account-Buffer Memory & Real Production .so Audits",
             "generated_utc": generated_utc,
             "lean_toolchain": lean_toolchain,
             "lean_toolchain_short": lean_toolchain_short,
@@ -436,6 +463,7 @@ def load_dashboard_data(
             "total_verify_time_sec": total_verify_time_sec,
         },
         "kernels": kernels,
+        "elf_audit": elf_audit,
     }
 
 
@@ -530,11 +558,11 @@ def generate_benchmark_chart(
         }
     )
 
-    fig_h = max(8.0, 2.5 + n * 0.68)
+    fig_h = max(9.6, 2.6 + n * 0.63)
     fig, (ax1, ax2) = plt.subplots(
         1,
         2,
-        figsize=(17.2, fig_h),
+        figsize=(17.4, fig_h),
         dpi=150,
         gridspec_kw={"width_ratios": [1.08, 1.02], "wspace": 0.13},
     )
@@ -765,9 +793,9 @@ def generate_benchmark_chart(
         f".text: -{meta['agg_text_size_pct_saved']:.1f}%"
     )
     fig.suptitle(
-        "EUCLID OPTPROOF v2  //  LEAN 4 FORMALLY VERIFIED SOLANA sBPF BENCHMARKS",
+        "EUCLID OPTPROOF v3  //  LEAN 4 FORMALLY VERIFIED SOLANA sBPF BENCHMARKS",
         x=0.025,
-        y=0.972,
+        y=0.974,
         ha="left",
         fontsize=13.8,
         fontweight="bold",
@@ -775,31 +803,38 @@ def generate_benchmark_chart(
     )
     fig.text(
         0.025,
-        0.938,
+        0.943,
         seal,
         ha="left",
-        fontsize=9.1,
+        fontsize=9.0,
         fontweight="bold",
         color=col_cu_pct if meta["all_verified"] else "#ff5252",
         family="DejaVu Sans Mono",
     )
+    elf_audit = data.get("elf_audit")
+    elf_note = ""
+    if isinstance(elf_audit, dict) and elf_audit.get("file_name"):
+        elf_note = (
+            f"  |  Prod ELF64: {elf_audit['file_name']} "
+            f"({elf_audit.get('decoded_instr_count', 0):,} instrs, "
+            f"{elf_audit.get('decode_errors', 0)} errors)"
+        )
     footer = (
-        f"TCB: Lean 4 ({meta['lean_toolchain_short']}) + asymmetric-research/lean-svm ({meta['lean_svm_commit']})  |  "
-        f"Pre-Fuzz Gate: {meta['total_fuzz_cases']:,} inputs passed  |  "
-        f"Lean Verify: {meta['total_verify_time_sec']:.2f}s  |  "
-        f"Universal Bit-Exact Register & Account-Buffer Memory Refinement"
+        f"TCB: Lean 4 ({meta['lean_toolchain_short']}) + lean-svm ({meta['lean_svm_commit']})  |  "
+        f"Fuzz: {meta['total_fuzz_cases']:,} OK  |  "
+        f"Lean Verify: {meta['total_verify_time_sec']:.2f}s{elf_note}"
     )
     fig.text(
         0.025,
-        0.015,
+        0.013,
         footer,
         ha="left",
-        fontsize=8.2,
+        fontsize=8.1,
         color=text_muted,
         family="DejaVu Sans Mono",
     )
 
-    fig.subplots_adjust(left=0.205, right=0.978, top=0.845, bottom=0.085)
+    fig.subplots_adjust(left=0.205, right=0.978, top=0.86, bottom=0.075)
     fig.savefig(out_png_path, dpi=150, facecolor=bg_fig)
     plt.close(fig)
     return out_png_path
@@ -853,7 +888,7 @@ def generate_html_report(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Euclid OptProof v2 — Formal Verification Terminal ({meta['verified_kernels']}/{meta['total_kernels']} Verified)</title>
+<title>Euclid OptProof v3 — Formal Verification Terminal ({meta['verified_kernels']}/{meta['total_kernels']} Verified)</title>
 <style>
   :root {{
     --bg-obsidian: #0b0f17;
@@ -1896,6 +1931,118 @@ def generate_html_report(
   }}
   .tcb-callout strong {{ color: var(--emerald); }}
 
+  /* ---------- SECTION 5: REAL PRODUCTION ELF64 BINARY AUDIT ---------- */
+  .elf-kpi-grid {{
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }}
+  @media (max-width: 1080px) {{
+    .elf-kpi-grid {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
+  }}
+  @media (max-width: 640px) {{
+    .elf-kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+  }}
+
+  .elf-two-col {{
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 16px;
+    align-items: start;
+  }}
+  @media (max-width: 980px) {{
+    .elf-two-col {{ grid-template-columns: 1fr; }}
+  }}
+
+  .elf-panel {{
+    background: rgba(11, 15, 23, 0.78);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }}
+  .elf-panel-title {{
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }}
+
+  .hist-list {{
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }}
+  .hist-row {{
+    display: grid;
+    grid-template-columns: 62px 1fr 94px;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }}
+  .hist-lbl {{ color: var(--text-secondary); font-weight: 600; }}
+  .hist-track {{
+    height: 13px;
+    background: rgba(30, 41, 59, 0.75);
+    border-radius: 4px;
+    overflow: hidden;
+  }}
+  .hist-fill {{
+    height: 100%;
+    border-radius: 4px;
+  }}
+  .hist-val {{
+    text-align: right;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }}
+
+  .hotspot-grid {{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }}
+  @media (max-width: 680px) {{
+    .hotspot-grid {{ grid-template-columns: 1fr; }}
+  }}
+  .hotspot-card {{
+    background: var(--bg-code);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }}
+  .hotspot-card:hover, .hotspot-card.active {{
+    border-color: var(--violet);
+    background: rgba(24, 18, 43, 0.65);
+  }}
+  .hotspot-head {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }}
+  .hotspot-sub {{
+    font-family: var(--font-mono);
+    font-size: 0.69rem;
+    color: var(--text-secondary);
+    margin-top: 3px;
+  }}
+
   .footer {{
     text-align: center;
     font-family: var(--font-mono);
@@ -1920,8 +2067,8 @@ def generate_html_report(
           </svg>
         </div>
         <div>
-          <div class="brand-title">EUCLID <span class="slash">//</span> OPTPROOF <span class="v2-pill">v2 · MEMORY + REG</span></div>
-          <div class="brand-sub">Proof-Carrying Solana sBPF Superoptimizer — Pure Register &amp; Pinocchio/Anchor Account-Buffer Memory Verification</div>
+          <div class="brand-title">EUCLID <span class="slash">//</span> OPTPROOF <span class="v2-pill">v3 · PROD .SO + MEMORY + REG</span></div>
+          <div class="brand-sub">Proof-Carrying Solana sBPF Superoptimizer — Register, Pinocchio/Anchor Account Memory &amp; Production ELF64 Audits</div>
         </div>
       </div>
 
@@ -1935,6 +2082,9 @@ def generate_html_report(
         </span>
         <span class="badge badge-violet" id="hdr-mem-seal">
           m&#x2082;.mem = m&#x2081;.mem BYTE-EXACT
+        </span>
+        <span class="badge badge-neutral" id="hdr-elf-seal">
+          spl_p_token-1.0.0.so · 0 ERRORS
         </span>
       </div>
     </div>
@@ -2199,7 +2349,7 @@ def generate_html_report(
           <div class="roi-card-label">Audit-Zero Optimization Economics</div>
           <div class="roi-card-sub" style="line-height:1.6;color:var(--text-secondary);">
             Formula: <code style="color:var(--cyan);">Annual SOL = (Daily_IX × CU_Saved × 365 × PriorityFee_µL) ÷ 10¹⁵</code>.<br>
-            Unlike hand-tuned assembly rewrites that trigger $80k–$250k re-audits, every Euclid OptProof v2 optimization ships with a machine-checked Lean 4 refinement certificate proving identical return registers <em>and</em> byte-for-byte identical Solana account memory across all 2&#x2076;&#x2074; inputs.
+            Unlike hand-tuned assembly rewrites that trigger $80k–$250k re-audits, every Euclid OptProof v3 optimization ships with a machine-checked Lean 4 refinement certificate proving identical return registers <em>and</em> byte-for-byte identical Solana account memory across all 2&#x2076;&#x2074; inputs.
           </div>
         </div>
       </div>
@@ -2211,7 +2361,7 @@ def generate_html_report(
     <div class="section-head">
       <div>
         <div class="section-kicker">Section 04 // Architecture &amp; Trusted Computing Base</div>
-        <h2 class="section-title">How Euclid OptProof v2 Works — Zero-Trust Search, Minimal Mathematical TCB</h2>
+        <h2 class="section-title">How Euclid OptProof v3 Works — Zero-Trust Search, Minimal Mathematical TCB</h2>
       </div>
       <span class="badge badge-emerald">OPTIMIZER OUTSIDE TCB</span>
     </div>
@@ -2271,8 +2421,86 @@ def generate_html_report(
     </div>
   </section>
 
+  <!-- ==================== SECTION 5: REAL PRODUCTION BINARY AUDIT (spl_p_token-1.0.0.so) ==================== -->
+  <section class="section hidden" id="sec-elf-audit">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section 05 // Real rustc / Agave Production Binary Ingestion</div>
+        <h2 class="section-title" id="elf-section-title">Real Production Binary Audit — spl_p_token-1.0.0.so (108.6 KB)</h2>
+      </div>
+      <div class="section-controls">
+        <span class="badge badge-emerald" id="elf-decode-badge">0 DECODE ERRORS</span>
+        <span class="badge badge-cyan" id="elf-program-badge">TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA</span>
+      </div>
+    </div>
+
+    <div class="elf-kpi-grid" id="elf-kpi-grid"></div>
+
+    <div class="digest-box" style="margin-bottom:16px;">
+      <div>
+        <div class="digest-label" id="elf-sha-label">Production ELF64 .so SHA-256 Digest</div>
+        <div class="digest-val" id="elf-sha-val" style="color:var(--cyan);"></div>
+      </div>
+      <button type="button" class="copy-btn" id="copy-elf-sha">Copy SHA-256</button>
+    </div>
+
+    <div class="elf-two-col">
+      <div class="elf-panel">
+        <div class="elf-panel-title">
+          <span>Full .text Opcode-Class Histogram</span>
+          <span style="color:var(--text-muted);font-weight:500;" id="elf-hist-sub"></span>
+        </div>
+        <div class="hist-list" id="elf-hist-list"></div>
+
+        <div style="border-top:1px solid var(--border-subtle);padding-top:12px;">
+          <div class="elf-panel-title" style="margin-bottom:8px;">
+            <span>Exported Symbols &amp; Solana Syscalls</span>
+          </div>
+          <div class="meta-chips" id="elf-symbols-chips" style="margin-top:0;"></div>
+          <div class="meta-chips" id="elf-syscalls-chips" style="margin-top:8px;"></div>
+        </div>
+
+        <div style="border-top:1px solid var(--border-subtle);padding-top:12px;">
+          <div class="elf-panel-title" style="margin-bottom:8px;">
+            <span>LLVM / rustc Pattern Detections</span>
+            <span class="kind-pill kind-mem" id="elf-zext-badge">10 u32 ZEXT CHAINS</span>
+          </div>
+          <div class="meta-chips" id="elf-zext-pcs" style="margin-top:0;"></div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="code-panel" style="border-color:rgba(192,132,252,0.42);">
+          <div class="code-panel-head">
+            <div class="code-panel-title">
+              <span style="color:var(--violet);">&#9679;</span>
+              <span id="elf-transfer-title">Real Decoded transfer_block (PC 5183..5187)</span>
+            </div>
+            <button type="button" class="copy-btn" id="btn-jump-ptoken">Inspect Verified #14 Proof ↑</button>
+          </div>
+          <div class="code-body" id="elf-transfer-body"></div>
+        </div>
+
+        <div class="elf-panel">
+          <div class="elf-panel-title">
+            <span>Top Memory-Dense Basic-Block Hotspots</span>
+            <span style="color:var(--text-muted);font-weight:500;">Click a block to preview real sBPF</span>
+          </div>
+          <div class="hotspot-grid" id="elf-hotspots-grid"></div>
+          <div class="code-panel">
+            <div class="code-panel-head">
+              <div class="code-panel-title" id="elf-hotspot-preview-title">Hotspot Block Preview</div>
+              <div class="code-panel-stats" id="elf-hotspot-preview-stats"></div>
+            </div>
+            <div class="code-body" id="elf-hotspot-preview-body"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="footer">
-    Euclid OptProof v2 Formal Verification Terminal &middot; Backed by Lean 4 ({html.escape(meta['lean_toolchain_short'])}) &amp; asymmetric-research/lean-svm ({html.escape(meta['lean_svm_commit'])}) &middot; Self-Contained Offline Audit Artifact
+    Euclid OptProof v3 Formal Verification Terminal &middot; Backed by Lean 4 ({html.escape(meta['lean_toolchain_short'])}) &amp; asymmetric-research/lean-svm ({html.escape(meta['lean_svm_commit'])}) &middot; Self-Contained Offline Audit Artifact
   </footer>
 </div>
 
@@ -2285,6 +2513,7 @@ def generate_html_report(
   const DATA = JSON.parse(rawEl ? rawEl.textContent : "{{}}");
   const META = DATA.meta || {{}};
   const KERNELS = Array.isArray(DATA.kernels) ? DATA.kernels : [];
+  const ELF_AUDIT = DATA.elf_audit || null;
 
   let state = {{
     wfMode: "cu",
@@ -2843,11 +3072,194 @@ def generate_html_report(
     }});
   }}
 
+  /* ---------- SECTION 5: REAL PRODUCTION ELF64 BINARY AUDIT ---------- */
+  function renderElfAudit() {{
+    const sec = document.getElementById("sec-elf-audit");
+    const hdrSeal = document.getElementById("hdr-elf-seal");
+    if (!sec || !ELF_AUDIT || typeof ELF_AUDIT !== "object") {{
+      if (hdrSeal) hdrSeal.classList.add("hidden");
+      return;
+    }}
+    sec.classList.remove("hidden");
+
+    const fname = ELF_AUDIT.file_name || "spl_p_token-1.0.0.so";
+    const fsize = num(ELF_AUDIT.file_size_bytes, 0);
+    const kb = (fsize / 1000).toFixed(1);
+    const decCount = num(ELF_AUDIT.decoded_instr_count, 0);
+    const decErrs = num(ELF_AUDIT.decode_errors, 0);
+    const distinctOps = num(ELF_AUDIT.distinct_opcodes, 0);
+    const textBytes = num(ELF_AUDIT.text_size_bytes, 0);
+    const textWords = num(ELF_AUDIT.text_word_count, 0);
+    const sbpfVer = ELF_AUDIT.sbpf_version || "v0";
+    const entryPc = num(ELF_AUDIT.entry_pc, 0);
+    const sha = ELF_AUDIT.sha256 || "";
+    const hotspots = ELF_AUDIT.hotspots || {{}};
+    const bbCount = num(hotspots.basic_block_count, 0);
+    const pcounts = hotspots.pattern_counts || {{}};
+    const notable = ELF_AUDIT.notable_blocks || {{}};
+    const tb = notable.transfer_block || {{}};
+    const progId = tb.program_id || "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+
+    if (hdrSeal) {{
+      hdrSeal.className = "badge " + (decErrs === 0 ? "badge-cyan" : "badge-crimson");
+      hdrSeal.textContent = fname + " · " + decCount.toLocaleString("en-US") + " INSTRS · " + decErrs + " ERRORS";
+    }}
+
+    document.getElementById("elf-section-title").textContent =
+      "Real Production Binary Audit — " + fname + " (" + kb + " KB)";
+    const decBadge = document.getElementById("elf-decode-badge");
+    decBadge.className = "badge " + (decErrs === 0 ? "badge-emerald" : "badge-crimson");
+    decBadge.textContent = decErrs + " DECODE ERRORS (" + decCount.toLocaleString("en-US") + " INSTRS)";
+    document.getElementById("elf-program-badge").textContent = progId;
+
+    document.getElementById("elf-kpi-grid").innerHTML =
+      '<div class="kpi-card"><div class="kpi-label">Binary / .text Size</div><div class="kpi-value cyan">' + kb + ' KB</div><div class="kpi-sub">' + textBytes.toLocaleString("en-US") + " B .text (" + textWords.toLocaleString("en-US") + " words)</div></div>" +
+      '<div class="kpi-card"><div class="kpi-label">Decoded Instructions</div><div class="kpi-value emerald">' + decCount.toLocaleString("en-US") + '</div><div class="kpi-sub">' + decErrs + " decode errors · " + distinctOps + " opcodes</div></div>" +
+      '<div class="kpi-card"><div class="kpi-label">sBPF ISA / Entry</div><div class="kpi-value">' + esc(sbpfVer) + '</div><div class="kpi-sub">entry_pc = ' + entryPc + " (" + esc(ELF_AUDIT.e_entry || "0x0") + ")</div></div>" +
+      '<div class="kpi-card"><div class="kpi-label">Control Flow Graph</div><div class="kpi-value">' + bbCount.toLocaleString("en-US") + '</div><div class="kpi-sub">Basic blocks · ' + num(pcounts.call_sites, 0) + " call sites</div></div>" +
+      '<div class="kpi-card"><div class="kpi-label">LLVM u32 Zext Chains</div><div class="kpi-value amber">' + num(pcounts.u32_zext_chains, 0) + '</div><div class="kpi-sub">Real rustc lsh64 32; rsh64 32</div></div>';
+
+    document.getElementById("elf-sha-label").textContent =
+      "Production ELF64 .so SHA-256 (" + esc(ELF_AUDIT.artifact || fname) + ")";
+    document.getElementById("elf-sha-val").textContent = sha;
+    const btnCopySha = document.getElementById("copy-elf-sha");
+    if (btnCopySha) btnCopySha.addEventListener("click", function () {{ copyText(sha, btnCopySha); }});
+
+    // Opcode histogram
+    const hist = ELF_AUDIT.opcode_histogram || {{}};
+    const histOrder = ["alu64", "load", "jmp64", "store", "lddw", "ja", "call", "exit", "callx", "alu32", "endian", "other"];
+    const histColors = {{
+      alu64: "linear-gradient(90deg, #00b8d4, #00e5ff)",
+      load: "linear-gradient(90deg, #7c3aed, #c084fc)",
+      store: "linear-gradient(90deg, #a855f7, #e879f9)",
+      jmp64: "linear-gradient(90deg, #d97706, #ffb300)",
+      ja: "linear-gradient(90deg, #b45309, #fbbf24)",
+      lddw: "linear-gradient(90deg, #0284c7, #38bdf8)",
+      call: "linear-gradient(90deg, #059669, #34d399)",
+      callx: "linear-gradient(90deg, #047857, #10b981)",
+      exit: "linear-gradient(90deg, #00c853, #00e676)",
+      alu32: "#475569",
+      endian: "#475569",
+      other: "#475569"
+    }};
+    const maxHist = Math.max(1, ...histOrder.map(function (k) {{ return num(hist[k], 0); }}));
+    document.getElementById("elf-hist-sub").textContent = decCount.toLocaleString("en-US") + " total";
+    document.getElementById("elf-hist-list").innerHTML = histOrder.map(function (cls) {{
+      const cnt = num(hist[cls], 0);
+      const pct = decCount > 0 ? ((cnt / decCount) * 100).toFixed(1) : "0.0";
+      const w = cnt > 0 ? Math.max(2.5, (cnt / maxHist) * 100) : 0;
+      return (
+        '<div class="hist-row">' +
+          '<span class="hist-lbl">' + esc(cls) + "</span>" +
+          '<div class="hist-track"><div class="hist-fill" style="width:' + w.toFixed(1) + "%;background:" + (histColors[cls] || "#00e5ff") + ';"></div></div>' +
+          '<span class="hist-val">' + cnt.toLocaleString("en-US") + ' <span style="color:var(--text-muted);">(' + pct + "%)</span></span>" +
+        "</div>"
+      );
+    }}).join("");
+
+    // Symbols & Syscalls
+    const syms = Array.isArray(ELF_AUDIT.symbols) ? ELF_AUDIT.symbols : [];
+    document.getElementById("elf-symbols-chips").innerHTML =
+      '<span style="font-family:var(--font-mono);font-size:0.71rem;color:var(--text-muted);align-self:center;">Symbols:</span>' +
+      syms.map(function (s) {{
+        return '<span class="pass-chip">' + esc(s.name) + " @ PC " + num(s.text_pc) + " (" + num(s.size_bytes).toLocaleString("en-US") + " B)</span>";
+      }}).join("");
+
+    const syscalls = Array.isArray(ELF_AUDIT.external_syscalls) ? ELF_AUDIT.external_syscalls : [];
+    document.getElementById("elf-syscalls-chips").innerHTML =
+      '<span style="font-family:var(--font-mono);font-size:0.71rem;color:var(--text-muted);align-self:center;">Syscalls (' + syscalls.length + "):</span>" +
+      syscalls.map(function (sc) {{
+        return '<span class="cat-pill" style="font-family:var(--font-mono);">' + esc(sc) + "</span>";
+      }}).join("");
+
+    // LLVM zext PCs
+    const zextCount = num(pcounts.u32_zext_chains, 0);
+    document.getElementById("elf-zext-badge").textContent = zextCount + " u32 ZEXT CHAINS";
+    const zextPcs = (hotspots.sample_pcs && Array.isArray(hotspots.sample_pcs.u32_zext_chains))
+      ? hotspots.sample_pcs.u32_zext_chains : [];
+    document.getElementById("elf-zext-pcs").innerHTML =
+      '<span style="font-family:var(--font-mono);font-size:0.71rem;color:var(--text-muted);align-self:center;">Sample PCs:</span>' +
+      zextPcs.map(function (pc) {{
+        return '<span class="pass-chip mem-pass">PC ' + num(pc) + "</span>";
+      }}).join("");
+
+    // Real decoded transfer_block (PC 5183..5187)
+    const tbDisasm = Array.isArray(tb.disassembly) ? tb.disassembly : [];
+    const trRet = Array.isArray(notable.transfer_return) ? notable.transfer_return : [];
+    document.getElementById("elf-transfer-title").textContent =
+      (tb.name || "Real Decoded transfer_block") + " (PC " + num(tb.start_pc, 5183) + ".." + (num(tb.end_pc, 5188) - 1) + ")";
+
+    function formatAuditDisasm(rows, headerComment) {{
+      let lines = [];
+      if (headerComment) lines.push('<span class="tok-cmt">; ' + esc(headerComment) + "</span>");
+      rows.forEach(function (r) {{
+        const pcStr = String(num(r.pc)).padStart(4, " ") + ": ";
+        const wordStr = String(r.word || "").padEnd(13, " ");
+        lines.push(
+          '<span class="tok-pc">' + esc(pcStr) + '</span>' +
+          '<span class="tok-num" style="opacity:0.75;margin-right:10px;">' + esc(wordStr) + "</span>" +
+          highlightSbpf(r.asm || "")
+        );
+      }});
+      return lines.join("\\n");
+    }}
+
+    document.getElementById("elf-transfer-body").innerHTML =
+      formatAuditDisasm(tbDisasm, "Real spl_p_token-1.0.0.so debit/credit core (matches lean-svm manifest.json)") +
+      (trRet.length ? ("\\n" + formatAuditDisasm(trRet, "Return & branch epilogue")) : "");
+
+    const btnJump = document.getElementById("btn-jump-ptoken");
+    if (btnJump) {{
+      btnJump.addEventListener("click", function () {{
+        const pIdx = KERNELS.findIndex(function (k) {{ return k.kernel_id === "ptoken_transfer_debit_credit"; }});
+        if (pIdx >= 0) selectKernel(pIdx, true);
+      }});
+    }}
+
+    // Top memory-dense basic-block hotspots
+    const memHotspots = Array.isArray(hotspots.top_memory_hotspots) ? hotspots.top_memory_hotspots : [];
+    const hsGrid = document.getElementById("elf-hotspots-grid");
+
+    function showHotspot(hIdx) {{
+      const h = memHotspots[hIdx];
+      if (!h) return;
+      hsGrid.querySelectorAll(".hotspot-card").forEach(function (el, i) {{
+        el.classList.toggle("active", i === hIdx);
+      }});
+      document.getElementById("elf-hotspot-preview-title").textContent =
+        "PC " + num(h.start_pc) + ".." + num(h.end_pc) + " (Real Decoded Basic Block)";
+      document.getElementById("elf-hotspot-preview-stats").textContent =
+        num(h.instr_count) + " instrs · " + num(h.load_count) + " loads · " + num(h.store_count) + " stores";
+      document.getElementById("elf-hotspot-preview-body").innerHTML =
+        formatAuditDisasm(Array.isArray(h.preview_asm) ? h.preview_asm : [], "");
+    }}
+
+    hsGrid.innerHTML = memHotspots.map(function (h, i) {{
+      return (
+        '<div class="hotspot-card' + (i === 0 ? " active" : "") + '" data-hidx="' + i + '">' +
+          '<div class="hotspot-head">' +
+            "<span>PC " + num(h.start_pc) + ".." + num(h.end_pc) + "</span>" +
+            '<span style="color:var(--violet);">' + num(h.mem_ops) + " mem ops</span>" +
+          "</div>" +
+          '<div class="hotspot-sub">' + num(h.load_count) + " loads · " + num(h.store_count) + " stores · " + num(h.instr_count) + " instrs</div>" +
+        "</div>"
+      );
+    }}).join("");
+
+    hsGrid.querySelectorAll(".hotspot-card[data-hidx]").forEach(function (card) {{
+      card.addEventListener("click", function () {{
+        showHotspot(Number(card.getAttribute("data-hidx")));
+      }});
+    }});
+    if (memHotspots.length) showHotspot(0);
+  }}
+
   /* ---------- INITIAL BOOT ---------- */
   renderWaterfall();
   renderTabs();
   renderInspector();
   initRoiCalculator();
+  renderElfAudit();
 }})();
 </script>
 </body>
@@ -2868,13 +3280,18 @@ def generate_html_report(
 def build_dashboard(
     summary_path: Path = DEFAULT_SUMMARY_PATH,
     certs_dir: Path = DEFAULT_CERTS_DIR,
+    elf_audit_path: Path = DEFAULT_ELF_AUDIT_PATH,
     out_html_path: Path = DEFAULT_HTML_PATH,
     out_png_path: Path = DEFAULT_PNG_PATH,
     charts_only: bool = False,
     sync_docs: bool = True,
 ) -> Dict[str, Any]:
-    """Build the Euclid OptProof v2 HTML terminal, synced docs mirror, and benchmark PNG."""
-    data = load_dashboard_data(summary_path=summary_path, certs_dir=certs_dir)
+    """Build the Euclid OptProof v3 HTML terminal, synced docs mirror, and benchmark PNG."""
+    data = load_dashboard_data(
+        summary_path=summary_path,
+        certs_dir=certs_dir,
+        elf_audit_path=elf_audit_path,
+    )
     if not charts_only:
         generate_html_report(data, out_html_path=out_html_path, sync_docs=sync_docs)
     generate_benchmark_chart(
@@ -2888,10 +3305,11 @@ def build_dashboard(
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate Euclid OptProof v2 HTML verification terminal & high-res benchmark PNG."
+        description="Generate Euclid OptProof v3 HTML verification terminal & high-res benchmark PNG."
     )
     parser.add_argument("--summary", type=Path, default=DEFAULT_SUMMARY_PATH)
     parser.add_argument("--certs-dir", type=Path, default=DEFAULT_CERTS_DIR)
+    parser.add_argument("--elf-audit", type=Path, default=DEFAULT_ELF_AUDIT_PATH)
     parser.add_argument("--out-html", type=Path, default=DEFAULT_HTML_PATH)
     parser.add_argument("--out-png", type=Path, default=DEFAULT_PNG_PATH)
     parser.add_argument(
@@ -2909,6 +3327,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     data = build_dashboard(
         summary_path=args.summary,
         certs_dir=args.certs_dir,
+        elf_audit_path=args.elf_audit,
         out_html_path=args.out_html,
         out_png_path=args.out_png,
         charts_only=args.charts_only,
@@ -2917,20 +3336,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     meta = data["meta"]
     if not args.charts_only:
         print(
-            f"[Euclid OptProof v2] HTML terminal written -> {args.out_html} "
+            f"[Euclid OptProof v3] HTML terminal written -> {args.out_html} "
             f"({args.out_html.stat().st_size:,} bytes)"
         )
         if not args.no_docs_sync:
             print(
-                f"[Euclid OptProof v2] GitHub Pages synced -> {DEFAULT_DOCS_HTML_PATH} "
+                f"[Euclid OptProof v3] GitHub Pages synced -> {DEFAULT_DOCS_HTML_PATH} "
                 f"({DEFAULT_DOCS_HTML_PATH.stat().st_size:,} bytes)"
             )
     print(
-        f"[Euclid OptProof v2] Summary chart written -> {args.out_png} "
+        f"[Euclid OptProof v3] Summary chart written -> {args.out_png} "
         f"({args.out_png.stat().st_size:,} bytes)"
     )
     print(
-        f"[Euclid OptProof v2] Verified {meta['verified_kernels']}/{meta['total_kernels']} kernels "
+        f"[Euclid OptProof v3] Verified {meta['verified_kernels']}/{meta['total_kernels']} kernels "
         f"({meta['register_kernels']} reg + {meta['memory_kernels']} mem) | "
         f"Aggregate CU: -{meta['agg_cu_pct_saved']:.1f}% ({meta['total_ref_max_cu']}->{meta['total_opt_max_cu']}) | "
         f"Bytecode: -{meta['agg_text_size_pct_saved']:.1f}%"

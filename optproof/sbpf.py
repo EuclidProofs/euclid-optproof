@@ -1,7 +1,7 @@
 """Bit-exact Solana sBPF instruction codec, disassembler, ELF64 extractor, and VM interpreter.
 
 Matches `asymmetric-research/lean-svm` (`Svm/Spec/Sbpf/{Instr,Decode,Alu,Memory,Vm}.lean`)
-and Firedancer's `fd_vm_interp_core.c` bit-for-bit.
+and Firedancer's `fd_vm_interp_core.c` bit-for-bit across sBPF v0–v3 production binaries.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def u16_from_signed(val: int) -> int:
     return val & MASK16
 
 
-# Canonical sBPF v0 opcode tables (exact match with `Svm/Spec/Sbpf/Decode.lean`)
+# Canonical sBPF opcode tables (exact match with `Svm/Spec/Sbpf/Decode.lean`)
 ALU64_IMM_OPC: Dict[str, int] = {
     "add": 0x07, "sub": 0x17, "mul": 0x27, "div": 0x37,
     "or": 0x47, "and": 0x57, "lsh": 0x67, "rsh": 0x77,
@@ -89,7 +89,31 @@ JMP64_REG_OPC: Dict[str, int] = {
     "eq": 0x1D, "gt": 0x2D, "ge": 0x3D, "set": 0x4D, "ne": 0x5D,
     "sgt": 0x6D, "sge": 0x7D, "lt": 0xAD, "le": 0xBD, "slt": 0xCD, "sle": 0xDD,
 }
-# sBPF v0 memory load/store opcodes (`moveMemoryIxClasses = false` in `Decode.lean`)
+# sBPF v3+ JMP32 opcodes (`SIMD-0377`, `enableJmp32 = true`)
+JMP32_IMM_OPC: Dict[str, int] = {
+    "eq": 0x16, "gt": 0x26, "ge": 0x36, "set": 0x46, "ne": 0x56,
+    "sgt": 0x66, "sge": 0x76, "lt": 0xA6, "le": 0xB6, "slt": 0xC6, "sle": 0xD6,
+}
+JMP32_REG_OPC: Dict[str, int] = {
+    "eq": 0x1E, "gt": 0x2E, "ge": 0x3E, "set": 0x4E, "ne": 0x5E,
+    "sgt": 0x6E, "sge": 0x7E, "lt": 0xAE, "le": 0xBE, "slt": 0xCE, "sle": 0xDE,
+}
+# sBPF v2 PQR opcodes (`SIMD-0174`, `enablePqr = true`)
+PQR32_IMM_OPC: Dict[str, int] = {
+    "udiv": 0x46, "urem": 0x66, "lmul": 0x86, "sdiv": 0xC6, "srem": 0xE6,
+}
+PQR32_REG_OPC: Dict[str, int] = {
+    "udiv": 0x4E, "urem": 0x6E, "lmul": 0x8E, "sdiv": 0xCE, "srem": 0xEE,
+}
+PQR64_IMM_OPC: Dict[str, int] = {
+    "uhmul": 0x36, "udiv": 0x56, "urem": 0x76, "lmul": 0x96,
+    "shmul": 0xB6, "sdiv": 0xD6, "srem": 0xF6,
+}
+PQR64_REG_OPC: Dict[str, int] = {
+    "uhmul": 0x3E, "udiv": 0x5E, "urem": 0x7E, "lmul": 0x9E,
+    "shmul": 0xBE, "sdiv": 0xDE, "srem": 0xFE,
+}
+# sBPF v0/v1/v3 memory load/store opcodes (`moveMemoryIxClasses = false` in `Decode.lean`)
 LOAD_OPC: Dict[str, int] = {
     "b": 0x71, "h": 0x69, "w": 0x61, "q": 0x79,
 }
@@ -98,6 +122,16 @@ STORE_IMM_OPC: Dict[str, int] = {
 }
 STORE_REG_OPC: Dict[str, int] = {
     "b": 0x73, "h": 0x6B, "w": 0x63, "q": 0x7B,
+}
+# sBPF v2 moved memory opcodes (`moveMemoryIxClasses = true` in `Decode.lean`)
+LOAD_OPC_V2: Dict[str, int] = {
+    "b": 0x2C, "h": 0x3C, "w": 0x8C, "q": 0x9C,
+}
+STORE_IMM_OPC_V2: Dict[str, int] = {
+    "b": 0x27, "h": 0x37, "w": 0x87, "q": 0x97,
+}
+STORE_REG_OPC_V2: Dict[str, int] = {
+    "b": 0x2F, "h": 0x3F, "w": 0x8F, "q": 0x9F,
 }
 
 LOAD_MNEM: Dict[str, str] = {"b": "ldxb", "h": "ldxh", "w": "ldxw", "q": "ldxdw"}
@@ -109,9 +143,15 @@ MNEM_TO_STORE_REG: Dict[str, str] = {v: k for k, v in STORE_REG_MNEM.items()}
 MNEM_TO_STORE_IMM: Dict[str, str] = {v: k for k, v in STORE_IMM_MNEM.items()}
 
 OPC_JA = 0x05
+OPC_LDDW = 0x18
 OPC_NEG32 = 0x84
+OPC_CALL = 0x85
 OPC_NEG64 = 0x87
+OPC_CALLX = 0x8D
 OPC_EXIT = 0x95
+OPC_ENDIAN_LE = 0xD4
+OPC_ENDIAN_BE = 0xDC
+OPC_HOR64 = 0xF7
 
 REV_ALU64_IMM = {v: k for k, v in ALU64_IMM_OPC.items()}
 REV_ALU64_REG = {v: k for k, v in ALU64_REG_OPC.items()}
@@ -119,9 +159,18 @@ REV_ALU32_IMM = {v: k for k, v in ALU32_IMM_OPC.items()}
 REV_ALU32_REG = {v: k for k, v in ALU32_REG_OPC.items()}
 REV_JMP64_IMM = {v: k for k, v in JMP64_IMM_OPC.items()}
 REV_JMP64_REG = {v: k for k, v in JMP64_REG_OPC.items()}
+REV_JMP32_IMM = {v: k for k, v in JMP32_IMM_OPC.items()}
+REV_JMP32_REG = {v: k for k, v in JMP32_REG_OPC.items()}
+REV_PQR32_IMM = {v: k for k, v in PQR32_IMM_OPC.items()}
+REV_PQR32_REG = {v: k for k, v in PQR32_REG_OPC.items()}
+REV_PQR64_IMM = {v: k for k, v in PQR64_IMM_OPC.items()}
+REV_PQR64_REG = {v: k for k, v in PQR64_REG_OPC.items()}
 REV_LOAD = {v: k for k, v in LOAD_OPC.items()}
 REV_STORE_IMM = {v: k for k, v in STORE_IMM_OPC.items()}
 REV_STORE_REG = {v: k for k, v in STORE_REG_OPC.items()}
+REV_LOAD_V2 = {v: k for k, v in LOAD_OPC_V2.items()}
+REV_STORE_IMM_V2 = {v: k for k, v in STORE_IMM_OPC_V2.items()}
+REV_STORE_REG_V2 = {v: k for k, v in STORE_REG_OPC_V2.items()}
 
 _MEM_OP_RE = re.compile(r"^\[r(\d+)([+-](?:0x[0-9a-fA-F]+|0b[01]+|\d+))?\]$", re.IGNORECASE)
 
@@ -135,12 +184,13 @@ def _fmt_mem(reg: int, off: int) -> str:
 class Instr:
     """Decoded sBPF instruction matching `Svm.Instr`."""
 
-    kind: str  # "alu64", "alu32", "neg64", "neg32", "load", "store", "ja", "jmp64", "exit"
-    op: str = ""  # alu op, jmp cond, or mem size ("b"|"h"|"w"|"q")
+    kind: str  # "alu64", "alu32", "neg64", "neg32", "load", "store", "ja", "jmp64", "jmp32", "lddw", "call", "callx", "endian", "hor64", "pqr64", "pqr32", "exit"
+    op: str = ""  # alu op, jmp cond, pqr op, endian ("le"|"be"), or mem size ("b"|"h"|"w"|"q")
     dst: int = 0
     src_reg: Optional[int] = None
-    imm: int = 0  # stored as u32
+    imm: int = 0  # stored as u32 (for lddw: low 32 bits)
     off: int = 0  # stored as signed i16 for convenience
+    imm_hi: int = 0  # for 2-word `lddw` instructions: upper 32 bits from second word
 
     def __post_init__(self) -> None:
         if not (0 <= self.dst <= 15):
@@ -153,13 +203,22 @@ class Instr:
             raise ValueError(f"Invalid memory size op {self.op!r}; expected one of b/h/w/q")
         object.__setattr__(self, "imm", self.imm & MASK32)
         object.__setattr__(self, "off", to_i16(self.off))
+        object.__setattr__(self, "imm_hi", self.imm_hi & MASK32)
 
-    def to_word(self) -> int:
+    @property
+    def imm64(self) -> int:
+        """Full 64-bit immediate for `lddw` (or sign-extended 32-bit immediate otherwise)."""
+        if self.kind == "lddw":
+            return (self.imm & MASK32) | ((self.imm_hi & MASK32) << 32)
+        return sx32(self.imm)
+
+    def to_word(self, version: int = 0) -> int:
         """Encode into little-endian 64-bit sBPF word (`Svm.RawInstr.toWord`)."""
         dst = self.dst & 0xF
         src = (self.src_reg & 0xF) if self.src_reg is not None else 0
         off_u16 = u16_from_signed(self.off)
         imm_u32 = self.imm & MASK32
+        mm = version == 2
 
         if self.kind == "exit":
             opc = OPC_EXIT
@@ -173,15 +232,30 @@ class Instr:
         elif self.kind == "neg32":
             opc = OPC_NEG32
             src = off_u16 = imm_u32 = 0
+        elif self.kind == "lddw":
+            opc = OPC_LDDW
+            src = off_u16 = 0
+        elif self.kind == "hor64":
+            opc = OPC_HOR64
+            src = off_u16 = 0
+        elif self.kind == "call":
+            opc = OPC_CALL
+            dst = off_u16 = 0
+        elif self.kind == "callx":
+            opc = OPC_CALLX
+            off_u16 = 0
+        elif self.kind == "endian":
+            opc = OPC_ENDIAN_BE if self.op == "be" else OPC_ENDIAN_LE
+            src = off_u16 = 0
         elif self.kind == "load":
-            opc = LOAD_OPC[self.op]
+            opc = (LOAD_OPC_V2 if mm else LOAD_OPC)[self.op]
             imm_u32 = 0
         elif self.kind == "store":
             if self.src_reg is not None:
-                opc = STORE_REG_OPC[self.op]
+                opc = (STORE_REG_OPC_V2 if mm else STORE_REG_OPC)[self.op]
                 imm_u32 = 0
             else:
-                opc = STORE_IMM_OPC[self.op]
+                opc = (STORE_IMM_OPC_V2 if mm else STORE_IMM_OPC)[self.op]
                 src = 0
         elif self.kind == "alu64":
             if self.src_reg is not None:
@@ -203,6 +277,26 @@ class Instr:
                 imm_u32 = 0
             else:
                 opc = JMP64_IMM_OPC[self.op]
+        elif self.kind == "jmp32":
+            if self.src_reg is not None:
+                opc = JMP32_REG_OPC[self.op]
+                imm_u32 = 0
+            else:
+                opc = JMP32_IMM_OPC[self.op]
+        elif self.kind == "pqr64":
+            if self.src_reg is not None:
+                opc = PQR64_REG_OPC[self.op]
+                imm_u32 = 0
+            else:
+                opc = PQR64_IMM_OPC[self.op]
+            off_u16 = 0
+        elif self.kind == "pqr32":
+            if self.src_reg is not None:
+                opc = PQR32_REG_OPC[self.op]
+                imm_u32 = 0
+            else:
+                opc = PQR32_IMM_OPC[self.op]
+            off_u16 = 0
         else:
             raise ValueError(f"Unsupported instruction kind: {self.kind}")
 
@@ -214,42 +308,108 @@ class Instr:
             + (imm_u32 << 32)
         )
 
+    def to_words(self, version: int = 0) -> List[int]:
+        """Encode into 1 word (or 2 words for `lddw`)."""
+        w1 = self.to_word(version=version)
+        if self.kind == "lddw":
+            return [w1, (self.imm_hi & MASK32) << 32]
+        return [w1]
+
     @classmethod
-    def from_word(cls, word: int) -> "Instr":
-        """Decode a 64-bit sBPF v0 word (`Svm.RawInstr.ofWord` + `Svm.decode .v0`)."""
+    def from_word(cls, word: int, version: int = 0) -> "Instr":
+        """Decode a 64-bit sBPF word (`Svm.RawInstr.ofWord` + `Svm.decode`).
+
+        Exact match with `Svm/Spec/Sbpf/Decode.lean` across sBPF v0–v4.
+        """
         opc = word & MASK8
         dst = (word >> 8) & 0xF
         src = (word >> 12) & 0xF
         off = to_i16((word >> 16) & MASK16)
         imm = (word >> 32) & MASK32
 
+        mm = version == 2
+        pqr = version == 2
+        j32 = version >= 3
+        disable_lddw = version == 2
+        disable_neg = version == 2
+        disable_le = version == 2
+
         if opc == OPC_EXIT:
             return cls(kind="exit")
         if opc == OPC_JA:
             return cls(kind="ja", off=off)
-        if opc == OPC_NEG64:
-            return cls(kind="neg64", dst=dst)
-        if opc == OPC_NEG32:
+        if opc == OPC_LDDW and not disable_lddw:
+            return cls(kind="lddw", dst=dst, imm=imm)
+        if opc == OPC_HOR64 and disable_lddw:
+            return cls(kind="hor64", dst=dst, imm=imm)
+        if opc == OPC_CALL:
+            return cls(kind="call", src_reg=src, imm=imm)
+        if opc == OPC_CALLX:
+            return cls(kind="callx", dst=dst, src_reg=src, imm=imm)
+        if opc == OPC_ENDIAN_LE and not disable_le:
+            return cls(kind="endian", op="le", dst=dst, imm=imm)
+        if opc == OPC_ENDIAN_BE:
+            return cls(kind="endian", op="be", dst=dst, imm=imm)
+        if opc == OPC_NEG32 and not disable_neg:
             return cls(kind="neg32", dst=dst)
-        if opc in REV_LOAD:
-            return cls(kind="load", op=REV_LOAD[opc], dst=dst, src_reg=src, off=off)
-        if opc in REV_STORE_REG:
-            return cls(kind="store", op=REV_STORE_REG[opc], dst=dst, src_reg=src, off=off)
-        if opc in REV_STORE_IMM:
-            return cls(kind="store", op=REV_STORE_IMM[opc], dst=dst, imm=imm, off=off)
+        if opc == OPC_NEG64 and not mm:
+            return cls(kind="neg64", dst=dst)
+
+        # Memory load/store (version-dependent class placement)
+        if mm:
+            if opc in REV_LOAD_V2:
+                return cls(kind="load", op=REV_LOAD_V2[opc], dst=dst, src_reg=src, off=off)
+            if opc in REV_STORE_REG_V2:
+                return cls(kind="store", op=REV_STORE_REG_V2[opc], dst=dst, src_reg=src, off=off)
+            if opc in REV_STORE_IMM_V2:
+                return cls(kind="store", op=REV_STORE_IMM_V2[opc], dst=dst, imm=imm, off=off)
+        else:
+            if opc in REV_LOAD:
+                return cls(kind="load", op=REV_LOAD[opc], dst=dst, src_reg=src, off=off)
+            if opc in REV_STORE_REG:
+                return cls(kind="store", op=REV_STORE_REG[opc], dst=dst, src_reg=src, off=off)
+            if opc in REV_STORE_IMM:
+                return cls(kind="store", op=REV_STORE_IMM[opc], dst=dst, imm=imm, off=off)
+
+        # Shared JMP32 (v3+) vs PQR (v2) slots
+        if j32:
+            if opc in REV_JMP32_IMM:
+                return cls(kind="jmp32", op=REV_JMP32_IMM[opc], dst=dst, imm=imm, off=off)
+            if opc in REV_JMP32_REG:
+                return cls(kind="jmp32", op=REV_JMP32_REG[opc], dst=dst, src_reg=src, off=off)
+        elif pqr:
+            if opc in REV_PQR64_IMM:
+                return cls(kind="pqr64", op=REV_PQR64_IMM[opc], dst=dst, imm=imm)
+            if opc in REV_PQR64_REG:
+                return cls(kind="pqr64", op=REV_PQR64_REG[opc], dst=dst, src_reg=src)
+            if opc in REV_PQR32_IMM:
+                return cls(kind="pqr32", op=REV_PQR32_IMM[opc], dst=dst, imm=imm)
+            if opc in REV_PQR32_REG:
+                return cls(kind="pqr32", op=REV_PQR32_REG[opc], dst=dst, src_reg=src)
+
         if opc in REV_ALU64_IMM:
-            return cls(kind="alu64", op=REV_ALU64_IMM[opc], dst=dst, imm=imm)
+            op = REV_ALU64_IMM[opc]
+            if not (mm and op in ("mul", "div", "mod")):
+                return cls(kind="alu64", op=op, dst=dst, imm=imm)
         if opc in REV_ALU64_REG:
-            return cls(kind="alu64", op=REV_ALU64_REG[opc], dst=dst, src_reg=src)
+            op = REV_ALU64_REG[opc]
+            if not (mm and op in ("mul", "div", "mod")):
+                return cls(kind="alu64", op=op, dst=dst, src_reg=src)
         if opc in REV_ALU32_IMM:
-            return cls(kind="alu32", op=REV_ALU32_IMM[opc], dst=dst, imm=imm)
+            op = REV_ALU32_IMM[opc]
+            if not (pqr and op in ("mul", "div", "mod")):
+                return cls(kind="alu32", op=op, dst=dst, imm=imm)
         if opc in REV_ALU32_REG:
-            return cls(kind="alu32", op=REV_ALU32_REG[opc], dst=dst, src_reg=src)
+            op = REV_ALU32_REG[opc]
+            if not (mm and op in ("mul", "div", "mod")):
+                return cls(kind="alu32", op=op, dst=dst, src_reg=src)
         if opc in REV_JMP64_IMM:
             return cls(kind="jmp64", op=REV_JMP64_IMM[opc], dst=dst, imm=imm, off=off)
         if opc in REV_JMP64_REG:
             return cls(kind="jmp64", op=REV_JMP64_REG[opc], dst=dst, src_reg=src, off=off)
-        raise ValueError(f"Unsupported sBPF v0 opcode: 0x{opc:02x} (word=0x{word:016x})")
+        raise ValueError(
+            f"Unsupported sBPF v{version} opcode: 0x{opc:02x} (word=0x{word:016x})"
+        )
 
     def to_lean_instr(self) -> str:
         """Format as exact Lean 4 `Svm.Instr` constructor term."""
@@ -261,6 +421,17 @@ class Instr:
             return f".neg .w64 {self.dst}"
         if self.kind == "neg32":
             return f".neg .w32 {self.dst}"
+        if self.kind == "lddw":
+            return f".lddw {self.dst} {self.imm & MASK32}"
+        if self.kind == "hor64":
+            return f".hor64 {self.dst} {self.imm & MASK32}"
+        if self.kind == "call":
+            return f".call {self.src_reg or 0} {self.imm & MASK32}"
+        if self.kind == "callx":
+            return f".callx {self.dst} {self.src_reg or 0} {self.imm & MASK32}"
+        if self.kind == "endian":
+            big = "true" if self.op == "be" else "false"
+            return f".endian {big} {self.dst} {self.imm & MASK32}"
         if self.kind == "load":
             assert self.src_reg is not None
             return f".load .{self.op} {self.dst} {self.src_reg} {u16_from_signed(self.off)}"
@@ -271,9 +442,14 @@ class Instr:
             w = ".w64" if self.kind == "alu64" else ".w32"
             src = f"(.reg {self.src_reg})" if self.src_reg is not None else f"(.imm {self.imm & MASK32})"
             return f".alu {w} .{self.op} {self.dst} {src}"
-        if self.kind == "jmp64":
+        if self.kind in ("pqr64", "pqr32"):
+            w = ".w64" if self.kind == "pqr64" else ".w32"
             src = f"(.reg {self.src_reg})" if self.src_reg is not None else f"(.imm {self.imm & MASK32})"
-            return f".jmp .w64 .{self.op} {self.dst} {src} {u16_from_signed(self.off)}"
+            return f".pqr {w} .{self.op} {self.dst} {src}"
+        if self.kind in ("jmp64", "jmp32"):
+            w = ".w64" if self.kind == "jmp64" else ".w32"
+            src = f"(.reg {self.src_reg})" if self.src_reg is not None else f"(.imm {self.imm & MASK32})"
+            return f".jmp {w} .{self.op} {self.dst} {src} {u16_from_signed(self.off)}"
         raise ValueError(f"Cannot convert {self} to Lean Instr")
 
     def to_asm(self) -> str:
@@ -287,6 +463,19 @@ class Instr:
             return f"neg64 r{self.dst}"
         if self.kind == "neg32":
             return f"neg32 r{self.dst}"
+        if self.kind == "lddw":
+            return f"lddw r{self.dst}, 0x{self.imm64:x}"
+        if self.kind == "hor64":
+            return f"hor64 r{self.dst}, 0x{self.imm & MASK32:x}"
+        if self.kind == "call":
+            if self.src_reg == 1:
+                return f"call {to_i32(self.imm)}"
+            return f"call 0x{self.imm & MASK32:x}"
+        if self.kind == "callx":
+            reg_id = self.imm & 0xF if (self.dst == 0 and (self.src_reg or 0) == 0) else (self.dst or self.src_reg or 0)
+            return f"callx r{reg_id}"
+        if self.kind == "endian":
+            return f"{self.op}{self.imm & MASK32} r{self.dst}"
         if self.kind == "load":
             assert self.src_reg is not None
             return f"{LOAD_MNEM[self.op]} r{self.dst}, {_fmt_mem(self.src_reg, self.off)}"
@@ -301,21 +490,32 @@ class Instr:
                 return f"{self.op}{suffix} r{self.dst}, r{self.src_reg}"
             signed_imm = to_i32(self.imm)
             return f"{self.op}{suffix} r{self.dst}, {signed_imm}"
-        if self.kind == "jmp64":
+        if self.kind in ("pqr64", "pqr32"):
+            suffix = "64" if self.kind == "pqr64" else "32"
+            if self.src_reg is not None:
+                return f"{self.op}{suffix} r{self.dst}, r{self.src_reg}"
+            signed_imm = to_i32(self.imm)
+            return f"{self.op}{suffix} r{self.dst}, {signed_imm}"
+        if self.kind in ("jmp64", "jmp32"):
+            suffix = "" if self.kind == "jmp64" else "32"
             sign = "+" if self.off >= 0 else ""
             if self.src_reg is not None:
-                return f"j{self.op} r{self.dst}, r{self.src_reg}, {sign}{self.off}"
+                return f"j{self.op}{suffix} r{self.dst}, r{self.src_reg}, {sign}{self.off}"
             signed_imm = to_i32(self.imm)
-            return f"j{self.op} r{self.dst}, {signed_imm}, {sign}{self.off}"
+            return f"j{self.op}{suffix} r{self.dst}, {signed_imm}, {sign}{self.off}"
         raise ValueError(f"Cannot format {self}")
 
     def reads_regs(self) -> List[int]:
         if self.kind == "exit":
             return [0]
-        if self.kind == "ja":
+        if self.kind in ("ja", "lddw"):
             return []
-        if self.kind in ("neg64", "neg32"):
+        if self.kind in ("neg64", "neg32", "endian", "hor64"):
             return [self.dst]
+        if self.kind == "call":
+            return [1, 2, 3, 4, 5]
+        if self.kind == "callx":
+            return [1, 2, 3, 4, 5]
         if self.kind == "load":
             assert self.src_reg is not None
             return [self.src_reg]
@@ -324,14 +524,14 @@ class Instr:
             if self.src_reg is not None and self.src_reg != self.dst:
                 reads.append(self.src_reg)
             return reads
-        if self.kind in ("alu64", "alu32"):
+        if self.kind in ("alu64", "alu32", "pqr64", "pqr32"):
             reads = []
             if self.op != "mov":
                 reads.append(self.dst)
             if self.src_reg is not None and self.src_reg not in reads:
                 reads.append(self.src_reg)
             return reads
-        if self.kind == "jmp64":
+        if self.kind in ("jmp64", "jmp32"):
             reads = [self.dst]
             if self.src_reg is not None and self.src_reg != self.dst:
                 reads.append(self.src_reg)
@@ -339,9 +539,35 @@ class Instr:
         return []
 
     def writes_reg(self) -> Optional[int]:
-        if self.kind in ("alu64", "alu32", "neg64", "neg32", "load"):
+        if self.kind in ("alu64", "alu32", "pqr64", "pqr32", "neg64", "neg32", "load", "lddw", "endian", "hor64"):
             return self.dst
+        if self.kind in ("call", "callx"):
+            return 0
         return None
+
+
+def decode_words(words: Sequence[int], version: int = 0) -> List[Tuple[int, Instr]]:
+    """Decode a `.text` stream of 64-bit sBPF words into `(pc, Instr)` pairs.
+
+    Advances PC by 2 for 2-word `lddw` (`0x18`) instructions and by 1 for all other
+    instructions, matching Firedancer and `asymmetric-research/lean-svm` PC indexing.
+    """
+    decoded: List[Tuple[int, Instr]] = []
+    pc = 0
+    n = len(words)
+    while pc < n:
+        ins = Instr.from_word(words[pc], version=version)
+        if ins.kind == "lddw":
+            if pc + 1 >= n:
+                raise ValueError(f"Truncated 2-word lddw instruction at PC {pc}")
+            imm_hi = (words[pc + 1] >> 32) & MASK32
+            ins = Instr(kind="lddw", dst=ins.dst, imm=ins.imm, imm_hi=imm_hi)
+            decoded.append((pc, ins))
+            pc += 2
+        else:
+            decoded.append((pc, ins))
+            pc += 1
+    return decoded
 
 
 def alu64_imm(op: str, dst: int, imm: int) -> Instr:
@@ -416,6 +642,11 @@ def stdw(dst: int, off: int, imm: int) -> Instr:
     return Instr(kind="store", op="q", dst=dst, imm=u32_from_signed(imm), off=off)
 
 
+def lddw(dst: int, imm64: int) -> Instr:
+    v = imm64 & MASK64
+    return Instr(kind="lddw", dst=dst, imm=v & MASK32, imm_hi=(v >> 32) & MASK32)
+
+
 def ja(off: int) -> Instr:
     return Instr(kind="ja", off=off)
 
@@ -433,11 +664,14 @@ def exit_instr() -> Instr:
 
 
 def program_words(prog: Sequence[Instr]) -> List[int]:
-    return [ins.to_word() for ins in prog]
+    words: List[int] = []
+    for ins in prog:
+        words.extend(ins.to_words())
+    return words
 
 
 def program_bytes(prog: Sequence[Instr]) -> bytes:
-    return b"".join(struct.pack("<Q", ins.to_word()) for ins in prog)
+    return b"".join(struct.pack("<Q", w) for w in program_words(prog))
 
 
 def program_sha256(prog: Sequence[Instr]) -> str:
@@ -506,6 +740,9 @@ def parse_asm(text: str) -> List[Instr]:
         elif mnem == "neg32":
             require_arity(2)
             instrs.append(neg32(parse_reg(parts[1])))
+        elif mnem == "lddw":
+            require_arity(3)
+            instrs.append(lddw(parse_reg(parts[1]), parse_int(parts[2])))
         elif mnem in MNEM_TO_LOAD:
             require_arity(3)
             sz_op = MNEM_TO_LOAD[mnem]
@@ -561,9 +798,11 @@ def extract_text_from_elf64(elf_path: Path | str) -> List[Instr]:
     if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
         raise ValueError(f"{path} is not a little-endian ELF64 binary")
     e_shoff = struct.unpack_from("<Q", data, 40)[0]
+    e_flags = struct.unpack_from("<I", data, 48)[0]
     e_shentsize = struct.unpack_from("<H", data, 58)[0]
     e_shnum = struct.unpack_from("<H", data, 60)[0]
     e_shstrndx = struct.unpack_from("<H", data, 62)[0]
+    sbpf_version = e_flags & 0xF
 
     if e_shoff == 0 or e_shnum == 0 or e_shentsize < 64 or e_shstrndx >= e_shnum:
         raise ValueError(f"{path} has invalid ELF64 section header table")
@@ -593,7 +832,7 @@ def extract_text_from_elf64(elf_path: Path | str) -> List[Instr]:
             if sh_offset + sh_size > len(data):
                 raise ValueError(f"{path} .text section exceeds file length")
             words = struct.unpack_from(f"<{sh_size // 8}Q", data, sh_offset)
-            return [Instr.from_word(w) for w in words]
+            return [ins for _, ins in decode_words(words, version=sbpf_version)]
     raise ValueError(f"No .text section found in {path}")
 
 
@@ -688,6 +927,10 @@ def execute_sbpf_v0(
             continue
         if ins.kind == "neg32":
             regs[ins.dst] = zx32(-zx32(regs[ins.dst]))
+            pc += 1
+            continue
+        if ins.kind == "lddw":
+            regs[ins.dst] = ins.imm64 & MASK64
             pc += 1
             continue
         if ins.kind == "load":
@@ -837,7 +1080,7 @@ def analyze_cu_bounds(prog: Sequence[Instr], max_paths: int = 256) -> Tuple[int,
         visiting.add(pc)
         if ins.kind == "ja":
             succs = [pc + 1 + ins.off]
-        elif ins.kind == "jmp64":
+        elif ins.kind in ("jmp64", "jmp32"):
             t1 = pc + 1
             t2 = pc + 1 + ins.off
             succs = [t1] if t1 == t2 else [t1, t2]

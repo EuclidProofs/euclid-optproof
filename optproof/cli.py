@@ -1,10 +1,11 @@
-"""Euclid OptProof v2 Command-Line Interface (`python3 -m optproof.cli`).
+"""Euclid OptProof v3 Command-Line Interface (`python3 -m optproof.cli`).
 
 Subcommands:
-  run-suite                 Optimize, emit ELF64 .so binaries, and Lean-4-verify all benchmark kernels
-                            (pure-register + Solana account-buffer memory kernels).
+  run-suite                 Optimize, emit ELF64 .so binaries, Lean-4-verify all 14 benchmark kernels
+                            (8 register + 6 memory), and audit real `spl_p_token-1.0.0.so`.
+  inspect-elf <path.so>     Decode 100% of `.text`, parse ELF64 symbols/histograms, and scan hotspots.
   optimize-asm <path.s>     Optimize a custom sBPF assembly file, Lean-4-verify, and emit .so + cert.
-  optimize-elf <path.so>    Extract .text from a real ELF64 .so, optimize, Lean-4-verify, emit opt .so + cert.
+  optimize-elf <path.so>    Extract `.text` (or `--symbol` / `--pc-range`) from ELF64 `.so`, optimize & verify.
   verify-proof <kernel_id>  Re-run Lean 4 `lake build` and `#print axioms` audit on an existing kernel.
 """
 
@@ -16,9 +17,10 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 from optproof.benchmarks import BENCHMARKS
+from optproof.elf_inspect import extract_elf64_slice, extract_elf64_symbol, inspect_elf64
 from optproof.optimizer import optimize_program
 from optproof.proof_gen import _module_leaf_from_id, detect_memory_requirements
 from optproof.sbpf import (
@@ -39,12 +41,24 @@ from optproof.verifier import (
     verify_optimization,
 )
 
+PTOKEN_REL_DISPLAY = "lean_project/.lake/packages/svm/examples/p-token/spl_p_token-1.0.0.so"
+
 
 def _parse_input_regs(spec: str) -> tuple[int, ...]:
     regs = tuple(int(tok.strip()) for tok in spec.split(",") if tok.strip())
     if not regs:
         return (1, 2)
     return regs
+
+
+def _parse_pc_range(spec: str) -> tuple[int, int]:
+    if ":" not in spec:
+        raise ValueError(f"Expected --pc-range START:END, got {spec!r}")
+    lo_s, hi_s = spec.split(":", 1)
+    lo, hi = int(lo_s.strip(), 0), int(hi_s.strip(), 0)
+    if lo < 0 or hi <= lo:
+        raise ValueError(f"Invalid --pc-range {spec!r}: require 0 <= start < end")
+    return lo, hi
 
 
 def _infer_input_regs(prog: Sequence[Instr]) -> tuple[int, ...]:
@@ -59,6 +73,50 @@ def _infer_input_regs(prog: Sequence[Instr]) -> tuple[int, ...]:
         if w is not None:
             written.add(w)
     return tuple(inputs) if inputs else (1, 2)
+
+
+def _safe_display_path(path: Path) -> str:
+    """Return repo-relative POSIX path if inside repository, else basename (never leaks personal paths)."""
+    try:
+        return path.resolve().relative_to(ROOT_DIR.resolve()).as_posix()
+    except ValueError:
+        return path.name
+
+
+def _locate_ptoken_so() -> Optional[Path]:
+    candidates = [
+        ROOT_DIR / "lean_project" / ".lake" / "packages" / "svm" / "examples" / "p-token" / "spl_p_token-1.0.0.so",
+        ROOT_DIR.parent / "lean-svm" / "examples" / "p-token" / "spl_p_token-1.0.0.so",
+    ]
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
+def _build_compact_elf_audit_summary(audit: Dict[str, Any], audit_json_path: Path) -> Dict[str, Any]:
+    hotspots = audit.get("hotspots") or {}
+    pattern_counts = hotspots.get("pattern_counts") or {}
+    return {
+        "artifact": audit.get("artifact", PTOKEN_REL_DISPLAY),
+        "file_name": audit.get("file_name", "spl_p_token-1.0.0.so"),
+        "sha256": audit.get("sha256", ""),
+        "file_size_bytes": audit.get("file_size_bytes", 0),
+        "sbpf_version": audit.get("sbpf_version", "v0"),
+        "entry_pc": audit.get("entry_pc"),
+        "text_size_bytes": audit.get("text_size_bytes", 0),
+        "text_word_count": audit.get("text_word_count", 0),
+        "decoded_instr_count": audit.get("decoded_instr_count", 0),
+        "decode_errors": audit.get("decode_errors", 0),
+        "distinct_opcodes": audit.get("distinct_opcodes", 0),
+        "symbol_count": len(audit.get("symbols") or []),
+        "syscall_count": len(audit.get("external_syscalls") or []),
+        "basic_block_count": hotspots.get("basic_block_count", 0),
+        "zext_chain_count": pattern_counts.get("u32_zext_chains", 0),
+        "call_site_count": pattern_counts.get("call_sites", 0),
+        "opcode_histogram": audit.get("opcode_histogram", {}),
+        "audit_json_path": to_repo_relative(audit_json_path),
+    }
 
 
 def _clean_transient_module(module_name: str, preserved_modules: set[str]) -> None:
@@ -93,10 +151,67 @@ def _umbrella_imported_modules() -> set[str]:
     return mods
 
 
+def cmd_inspect_elf(args: argparse.Namespace) -> int:
+    elf_path = Path(args.elf_path)
+    if not elf_path.is_file():
+        print(f"Error: ELF64 .so file not found: {elf_path}", file=sys.stderr)
+        return 1
+
+    display = _safe_display_path(elf_path)
+    if elf_path.name == "spl_p_token-1.0.0.so" and display == elf_path.name:
+        display = PTOKEN_REL_DISPLAY
+
+    audit = inspect_elf64(elf_path, display_path=display)
+
+    if args.out_json:
+        out_path = Path(args.out_json)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(audit, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+    if args.json:
+        print(json.dumps(audit, indent=2, allow_nan=False))
+    else:
+        hist = audit.get("opcode_histogram", {})
+        hot = audit.get("hotspots", {})
+        print(f"Euclid OptProof ELF64 Inspector — {audit['file_name']}")
+        print("=" * 84)
+        print(f"  Artifact       : {audit['artifact']}")
+        print(f"  SHA-256        : {audit['sha256']}")
+        print(f"  File Size      : {audit['file_size_bytes']:,} bytes | sBPF {audit['sbpf_version']} (e_flags={audit['e_flags']}, entry_pc={audit['entry_pc']})")
+        print(
+            f"  .text Decode   : {audit['text_size_bytes']:,} B ({audit['text_word_count']:,} words) -> "
+            f"{audit['decoded_instr_count']:,} instrs | decode_errors={audit['decode_errors']} | "
+            f"distinct_opcodes={audit['distinct_opcodes']}"
+        )
+        print(
+            f"  Symbols/Calls  : {len(audit.get('symbols', []))} .text symbols | "
+            f"{len(audit.get('external_syscalls', []))} syscalls ({', '.join(audit.get('external_syscalls', [])) or 'none'})"
+        )
+        top_hist = ", ".join(f"{k}={v}" for k, v in hist.items() if v > 0)
+        print(f"  Opcodes        : {top_hist}")
+        hot = audit.get("hotspots", {})
+        pat = hot.get("pattern_counts", {})
+        print(
+            f"  Hotspots       : basic_blocks={hot.get('basic_block_count', 0)} | "
+            f"zext_chains={pat.get('u32_zext_chains', 0)} | "
+            f"call_sites={pat.get('call_sites', 0)}"
+        )
+        if audit.get("notable_blocks", {}).get("transfer_block"):
+            tb = audit["notable_blocks"]["transfer_block"]
+            print(f"  Notable Block  : {tb['name']} (PC {tb['start_pc']}..{tb['end_pc'] - 1})")
+            for row in tb.get("disassembly", []):
+                print(f"    {row['pc']:5d}: {row['word']:12s}  {row['asm']}")
+        if args.out_json:
+            print(f"  Audit JSON     : {args.out_json}")
+
+    return 0 if audit.get("decode_errors", 0) == 0 else 1
+
+
 def cmd_run_suite(args: argparse.Namespace) -> int:
     elf_dir = Path(args.elf_dir) if args.elf_dir else (ROOT_DIR / "artifacts" / "elf")
     cert_dir = Path(args.cert_dir) if args.cert_dir else (ROOT_DIR / "reports" / "certificates")
     summary_path = Path(args.summary) if args.summary else (ROOT_DIR / "reports" / "optproof_summary.json")
+    ptoken_audit_path = summary_path.parent / "ptoken_elf_audit.json"
 
     elf_dir.mkdir(parents=True, exist_ok=True)
     cert_dir.mkdir(parents=True, exist_ok=True)
@@ -116,10 +231,10 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
     reg_total = sum(1 for b in BENCHMARKS if getattr(b, "kernel_kind", "register") == "register")
     mem_total = sum(1 for b in BENCHMARKS if getattr(b, "kernel_kind", "register") == "memory")
     print(
-        f"Euclid OptProof v2 — Running Formal Verification Suite "
+        f"Euclid OptProof v3 — Running Formal Verification Suite "
         f"({len(BENCHMARKS)} kernels: {reg_total} register + {mem_total} memory)"
     )
-    print("=" * 94)
+    print("=" * 96)
 
     for b in BENCHMARKS:
         k_kind = getattr(b, "kernel_kind", "register")
@@ -163,7 +278,7 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
 
         kind_tag = f"mem:{cert.mem_size}B" if cert.kernel_kind == "memory" else "reg    "
         print(
-            f"  [{status:8s}] [{kind_tag}] {b.kernel_id:28s} "
+            f"  [{status:8s}] [{kind_tag}] {b.kernel_id:30s} "
             f"CU: {cert.ref_max_cu:2d} -> {cert.opt_max_cu:2d} "
             f"(-{cert.worst_case_cu_saved:2d} CU, -{cert.worst_case_pct_saved:5.1f}%) | "
             f"Bytes: {cert.ref_size_bytes:3d} -> {cert.opt_size_bytes:3d} | "
@@ -175,6 +290,17 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
     # Update umbrella `EuclidOptProof.lean` and run whole-library `lake build EuclidOptProof`
     update_umbrella_imports(verified_modules)
     whole_ok, whole_sec, whole_out = build_whole_library()
+
+    # Audit real compiled Solana production binary `spl_p_token-1.0.0.so`
+    real_elf_audit_summary: Optional[Dict[str, Any]] = None
+    ptoken_so = _locate_ptoken_so()
+    if ptoken_so is not None:
+        ptoken_audit = inspect_elf64(ptoken_so, display_path=PTOKEN_REL_DISPLAY)
+        ptoken_audit_path.write_text(
+            json.dumps(ptoken_audit, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        real_elf_audit_summary = _build_compact_elf_audit_summary(ptoken_audit, ptoken_audit_path)
 
     toolchain = (LEAN_PROJECT_DIR / "lean-toolchain").read_text().strip()
     svm_commit = _resolve_lean_svm_commit()
@@ -205,9 +331,9 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
     total_verif_sec = round(sum(c.verification_time_sec for c in certs), 3)
     total_fuzz = sum(c.fuzz_cases_passed for c in certs)
 
-    summary = {
+    summary: Dict[str, Any] = {
         "project": "Euclid OptProof",
-        "version": "2.0",
+        "version": "3.0",
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "lean_toolchain": toolchain,
         "lean_svm_commit": svm_commit,
@@ -240,12 +366,13 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
         "aggregate_elf_size_reduction_pct": agg_elf_size_pct,
         "total_verification_time_sec": total_verif_sec,
         "total_fuzz_cases_passed": total_fuzz,
+        "real_elf_audit": real_elf_audit_summary,
         "kernels": [c.to_dict() for c in certs],
     }
 
-    summary_path.write_text(json.dumps(summary, indent=2))
+    summary_path.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
-    print("=" * 94)
+    print("=" * 96)
     print(
         f"Summary: {verified_count}/{total_kernels} VERIFIED "
         f"({summary['register_verified_count']}/{summary['register_kernels_count']} reg, "
@@ -258,6 +385,12 @@ def cmd_run_suite(args: argparse.Namespace) -> int:
         f"ELF64 .so size: {total_ref_elf_bytes} -> {total_opt_elf_bytes} B (-{total_elf_bytes_saved} B, -{agg_elf_size_pct:.1f}%) | "
         f"Total Lean 4 time: {total_verif_sec:.2f}s"
     )
+    if real_elf_audit_summary is not None:
+        print(
+            f"Real ELF Audit: {real_elf_audit_summary['file_name']} ({real_elf_audit_summary['file_size_bytes']:,} B) | "
+            f"{real_elf_audit_summary['decoded_instr_count']:,} instrs decoded ({real_elf_audit_summary['decode_errors']} errors) | "
+            f"SHA-256 {real_elf_audit_summary['sha256'][:12]}... -> {real_elf_audit_summary['audit_json_path']}"
+        )
     print(f"Master summary written to: {to_repo_relative(summary_path)}")
     if not whole_ok:
         print(f"Whole-library build output:\n{whole_out}", file=sys.stderr)
@@ -334,7 +467,7 @@ def _run_single_optimization(
         cert.lean_file = to_repo_relative(exported_lean)
 
     cert.kernel_id = name
-    cert_path.write_text(json.dumps(cert.to_dict(), indent=2))
+    cert_path.write_text(json.dumps(cert.to_dict(), indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
     status = "VERIFIED" if cert.verified else "REJECTED"
     print(
@@ -380,11 +513,31 @@ def cmd_optimize_elf(args: argparse.Namespace) -> int:
     if not elf_path.exists():
         print(f"Error: ELF64 .so file not found: {elf_path}", file=sys.stderr)
         return 1
-    ref_prog = extract_text_from_elf64(elf_path)
+
+    extract_desc = f"ELF64 binary `{elf_path.name}`"
+    ref_elf_copy: Optional[Path] = elf_path
+    if args.symbol:
+        ref_prog = extract_elf64_symbol(elf_path, args.symbol)
+        extract_desc = f"symbol `{args.symbol}` in ELF64 binary `{elf_path.name}`"
+        ref_elf_copy = None  # Emit minimal ELF64 for the extracted symbol slice
+    elif args.pc_range:
+        start_pc, end_pc = _parse_pc_range(args.pc_range)
+        ref_prog = extract_elf64_slice(elf_path, start_pc, end_pc)
+        extract_desc = f"PC slice `[{start_pc}, {end_pc})` in ELF64 binary `{elf_path.name}`"
+        ref_elf_copy = None  # Emit minimal ELF64 for the extracted PC slice
+    else:
+        ref_prog = extract_text_from_elf64(elf_path)
+
     default_name = elf_path.stem
     if default_name.endswith("_ref"):
         default_name = default_name[:-4]
+    if args.symbol and not args.name:
+        default_name = f"{default_name}_{args.symbol}"
+    elif args.pc_range and not args.name:
+        start_pc, end_pc = _parse_pc_range(args.pc_range)
+        default_name = f"{default_name}_pc{start_pc}_{end_pc}"
     name = args.name or default_name
+
     out_dir = Path(args.out_dir) if args.out_dir else (ROOT_DIR / "artifacts" / "custom")
     input_regs = _parse_input_regs(args.input_regs) if args.input_regs else None
     return _run_single_optimization(
@@ -392,11 +545,11 @@ def cmd_optimize_elf(args: argparse.Namespace) -> int:
         name=name,
         title=f"ELF64 sBPF Binary Kernel ({name})",
         category="ELF64 Binary",
-        description=f"Proof-carrying optimization extracted from ELF64 binary `{elf_path.name}`.",
+        description=f"Proof-carrying optimization extracted from {extract_desc}.",
         out_dir=out_dir,
         input_regs=input_regs,
         fuzz_cases=args.fuzz_cases,
-        ref_elf_source=elf_path,
+        ref_elf_source=ref_elf_copy,
         keep_in_project=args.keep_in_project,
         mem_size=args.mem_size,
     )
@@ -422,16 +575,22 @@ def cmd_verify_proof(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="optproof.cli",
-        description="Euclid OptProof v2 — Proof-Carrying Solana sBPF Superoptimizer & Lean 4 Verifier",
+        description="Euclid OptProof v3 — Proof-Carrying Solana sBPF Superoptimizer, ELF64 Inspector & Lean 4 Verifier",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_suite = sub.add_parser("run-suite", help="Optimize and Lean-4-verify all benchmark kernels")
+    p_suite = sub.add_parser("run-suite", help="Optimize & Lean-4-verify all 14 benchmark kernels + audit spl_p_token-1.0.0.so")
     p_suite.add_argument("--elf-dir", default=None, help="Output directory for ref/opt ELF64 .so binaries")
     p_suite.add_argument("--cert-dir", default=None, help="Output directory for individual JSON certificates")
     p_suite.add_argument("--summary", default=None, help="Output path for master optproof_summary.json")
     p_suite.add_argument("--fuzz-cases", type=int, default=10_000, help="Random 64-bit fuzz inputs per kernel")
     p_suite.set_defaults(func=cmd_run_suite)
+
+    p_insp = sub.add_parser("inspect-elf", help="Decode 100% of .text, parse symbols & scan hotspots in an ELF64 .so")
+    p_insp.add_argument("elf_path", help="Path to compiled Solana ELF64 .so binary")
+    p_insp.add_argument("--out-json", default=None, help="Optional path to write full JSON audit report")
+    p_insp.add_argument("--json", action="store_true", help="Print full JSON audit to stdout")
+    p_insp.set_defaults(func=cmd_inspect_elf)
 
     p_asm = sub.add_parser("optimize-asm", help="Optimize & Lean-4-verify a custom sBPF assembly file")
     p_asm.add_argument("asm_path", help="Path to sBPF .s assembly file")
@@ -443,8 +602,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_asm.add_argument("--keep-in-project", action="store_true", help="Keep Lean module inside lean_project/")
     p_asm.set_defaults(func=cmd_optimize_asm)
 
-    p_elf = sub.add_parser("optimize-elf", help="Extract .text from ELF64 .so, optimize, and Lean-4-verify")
+    p_elf = sub.add_parser("optimize-elf", help="Extract .text (or --symbol / --pc-range) from ELF64 .so, optimize & verify")
     p_elf.add_argument("elf_path", help="Path to input ELF64 .so binary")
+    p_elf.add_argument("--symbol", default=None, help="Optional .text function symbol name to extract")
+    p_elf.add_argument("--pc-range", default=None, help="Optional PC slice START:END to extract (e.g. 0:12)")
     p_elf.add_argument("--name", default=None, help="Kernel identifier (defaults to ELF stem)")
     p_elf.add_argument("--out-dir", default=None, help="Directory for output .so, .lean, and certificate JSON")
     p_elf.add_argument("--input-regs", default=None, help="Comma-separated input register indices (e.g. 1,2)")

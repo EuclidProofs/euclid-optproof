@@ -41,6 +41,12 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from optproof.benchmarks import BENCHMARKS, adversarial_buggy_memory_pair, adversarial_buggy_pair
+from optproof.elf_inspect import (
+    PTOKEN_V1_SHA256,
+    extract_elf64_slice,
+    extract_elf64_symbol,
+    inspect_elf64,
+)
 from optproof.optimizer import OptimizationReport, fuzz_equivalence
 from optproof.sbpf import (
     ALU32_IMM_OPC,
@@ -94,6 +100,19 @@ VERIFIED_LEAN_DIR = LEAN_PROJECT_DIR / "EuclidOptProof" / "Verified"
 ACTION_YML = ROOT_DIR / "action.yml"
 CI_WORKFLOW_YML = ROOT_DIR / ".github" / "workflows" / "optproof-ci.yml"
 CI_REPORT_PY = ROOT_DIR / "optproof" / "ci_report.py"
+ELF_INSPECT_PY = ROOT_DIR / "optproof" / "elf_inspect.py"
+PTOKEN_AUDIT_JSON = REPORTS_DIR / "ptoken_elf_audit.json"
+
+
+def _find_ptoken_so() -> Path:
+    candidates = [
+        LEAN_PROJECT_DIR / ".lake" / "packages" / "svm" / "examples" / "p-token" / "spl_p_token-1.0.0.so",
+        ROOT_DIR.parent / "lean-svm" / "examples" / "p-token" / "spl_p_token-1.0.0.so",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return c
+    raise FileNotFoundError(f"Could not locate spl_p_token-1.0.0.so in {candidates}")
 
 
 def _elan_env() -> dict[str, str]:
@@ -280,15 +299,15 @@ class TestSbpfCodecAndElf:
         assert stdw(1, 24, 0).reads_regs() == [1]
         assert stdw(1, 24, 0).writes_reg() is None
 
-    def test_benchmark_suite_has_12_distinct_kernels_and_parse_asm_roundtrips(self) -> None:
-        assert len(BENCHMARKS) == 12, f"Expected 12 benchmark kernels (8 reg + 4 mem), got {len(BENCHMARKS)}"
+    def test_benchmark_suite_has_14_distinct_kernels_and_parse_asm_roundtrips(self) -> None:
+        assert len(BENCHMARKS) == 14, f"Expected 14 benchmark kernels (8 reg + 6 mem), got {len(BENCHMARKS)}"
         ids = [b.kernel_id for b in BENCHMARKS]
-        assert len(set(ids)) == 12, f"Duplicate kernel IDs detected: {ids}"
+        assert len(set(ids)) == 14, f"Duplicate kernel IDs detected: {ids}"
 
         reg_kernels = [b for b in BENCHMARKS if b.kernel_kind == "register"]
         mem_kernels = [b for b in BENCHMARKS if b.kernel_kind == "memory"]
         assert len(reg_kernels) == 8, f"Expected 8 register kernels, got {len(reg_kernels)}"
-        assert len(mem_kernels) == 4, f"Expected 4 memory kernels, got {len(mem_kernels)}"
+        assert len(mem_kernels) == 6, f"Expected 6 memory kernels, got {len(mem_kernels)}"
 
         for b in BENCHMARKS:
             prog = b.ref_program()
@@ -327,10 +346,10 @@ class TestSbpfCodecAndElf:
         assert extracted == prog
         assert program_sha256(extracted) == program_sha256(prog)
 
-    def test_elf64_roundtrip_all_24_real_artifacts(self, tmp_path: Path) -> None:
+    def test_elf64_roundtrip_all_28_real_artifacts(self, tmp_path: Path) -> None:
         assert ARTIFACTS_ELF_DIR.exists(), f"Missing ELF directory: {ARTIFACTS_ELF_DIR}"
         so_files = sorted(ARTIFACTS_ELF_DIR.glob("*.so"))
-        assert len(so_files) >= 24, f"Expected >= 24 .so artifacts (12 ref + 12 opt), found {len(so_files)}"
+        assert len(so_files) >= 28, f"Expected >= 28 .so artifacts (14 ref + 14 opt), found {len(so_files)}"
 
         for b in BENCHMARKS:
             for suffix in ("ref", "opt"):
@@ -405,8 +424,8 @@ class TestLeanKernelAndCertificates:
         lean_files.append(root_lean)
 
         verified_files = sorted(VERIFIED_LEAN_DIR.glob("*.lean"))
-        assert len(verified_files) == 12, (
-            f"Expected exactly 12 verified Lean proof modules in {VERIFIED_LEAN_DIR}, found {len(verified_files)}"
+        assert len(verified_files) == 14, (
+            f"Expected exactly 14 verified Lean proof modules in {VERIFIED_LEAN_DIR}, found {len(verified_files)}"
         )
 
         # Ensure root EuclidOptProof.lean imports every verified kernel module
@@ -447,8 +466,8 @@ class TestLeanKernelAndCertificates:
             f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
         )
 
-    def test_live_lean4_print_axioms_all_12_kernels(self) -> None:
-        """Independently run Lean 4 `#print axioms` on all 12 verified `opt_refines` theorems."""
+    def test_live_lean4_print_axioms_all_14_kernels(self) -> None:
+        """Independently run Lean 4 `#print axioms` on all 14 verified `opt_refines` theorems."""
         lake = find_lake_binary()
         mod_map = {
             b.kernel_id: f"EuclidOptProof.Verified.{_camel_module_leaf(b.kernel_id)}"
@@ -478,15 +497,15 @@ class TestLeanKernelAndCertificates:
             bad = [a for a in axioms if not is_allowed_axiom(a, mod)]
             assert not bad, f"Live audit found disallowed axioms for {kid}: {bad}"
 
-    def test_certificates_and_summary_match_24_elf_digests(self) -> None:
+    def test_certificates_and_summary_match_28_elf_digests(self) -> None:
         assert SUMMARY_PATH.exists(), f"Missing master summary: {SUMMARY_PATH}"
         summary = json.loads(SUMMARY_PATH.read_text())
-        assert summary.get("total_kernels") == 12
-        assert summary.get("verified_count") == 12
+        assert summary.get("total_kernels") == 14
+        assert summary.get("verified_count") == 14
         assert summary.get("register_kernels_count") == 8
         assert summary.get("register_verified_count") == 8
-        assert summary.get("memory_kernels_count") == 4
-        assert summary.get("memory_verified_count") == 4
+        assert summary.get("memory_kernels_count") == 6
+        assert summary.get("memory_verified_count") == 6
         assert summary.get("all_verified") is True
         assert summary.get("zero_sorry_all") is True
         assert summary.get("axioms_clean_all") is True
@@ -494,7 +513,7 @@ class TestLeanKernelAndCertificates:
 
         assert CERTS_DIR.exists(), f"Missing certificates directory: {CERTS_DIR}"
         cert_files = sorted(CERTS_DIR.glob("*.json"))
-        assert len(cert_files) >= 12, f"Expected >= 12 certificates, found {len(cert_files)}"
+        assert len(cert_files) >= 14, f"Expected >= 14 certificates, found {len(cert_files)}"
 
         sha256_re = re.compile(r"^[0-9a-f]{64}$")
         sum_ref_cu = 0
@@ -584,12 +603,14 @@ class TestLeanKernelAndCertificates:
         """Ensure zero absolute personal filesystem paths leak into published artifacts & CI files."""
         paths_to_scan: List[Path] = [
             SUMMARY_PATH,
+            PTOKEN_AUDIT_JSON,
             ROOT_DIR / "README.md",
             DASHBOARD_HTML,
             DOCS_INDEX_HTML,
             ACTION_YML,
             CI_WORKFLOW_YML,
             CI_REPORT_PY,
+            ELF_INSPECT_PY,
             *sorted(CERTS_DIR.glob("*.json")),
             *sorted((LEAN_PROJECT_DIR / "EuclidOptProof").rglob("*.lean")),
         ]
@@ -874,12 +895,15 @@ class TestDashboardAndVisualArtifacts:
                 parsed = json.loads(payload, parse_constant=_reject_const)
                 assert parsed is not None
 
-        # Verify all 12 verified kernels (8 register + 4 memory) are referenced in the dashboard
+        # Verify all 14 verified kernels (8 register + 6 memory) are referenced in the dashboard
         for b in BENCHMARKS:
             assert b.kernel_id in html, f"Kernel {b.kernel_id!r} missing from {DASHBOARD_HTML}"
 
-        # Verify v2 12/12 + memory/register presence
-        assert "12/12" in html or "12 / 12" in html, "Dashboard missing 12/12 verified indicator"
+        # Verify v3 14/14 + real production spl_p_token-1.0.0.so binary audit presence
+        assert "14/14" in html or "14 / 14" in html, "Dashboard missing 14/14 verified indicator"
+        assert "spl_p_token-1.0.0.so" in html, "Dashboard missing spl_p_token-1.0.0.so production audit"
+        assert "8190d3f7" in html, "Dashboard missing spl_p_token-1.0.0.so SHA-256"
+        assert "5183" in html, "Dashboard missing PC 5183 transfer_block"
 
         # Verify docs/index.html byte-identical sync + docs/.nojekyll
         assert DOCS_INDEX_HTML.exists(), f"Missing GitHub Pages mirror: {DOCS_INDEX_HTML}"
@@ -1038,11 +1062,12 @@ class TestGitHubActionAndCiReport:
 
         suite_outputs = _parse_github_output(suite_gh_out)
         assert suite_outputs["verified"] == "true"
-        assert suite_outputs["kernels_verified"] == "12"
-        assert suite_outputs["kernels_total"] == "12"
-        assert int(suite_outputs["cu_saved"]) == 67
+        assert suite_outputs["kernels_verified"] == "14"
+        assert suite_outputs["kernels_total"] == "14"
+        assert int(suite_outputs["cu_saved"]) == 80
         assert float(suite_outputs["cu_pct_saved"]) > 40.0
         assert suite_outputs["report_markdown"] == str(suite_md)
+        assert "spl_p_token-1.0.0.so" in md_text
 
         # 2. Single memory kernel certificate report
         mem_cert = CERTS_DIR / "pinocchio_vault_deposit_fee.json"
@@ -1121,3 +1146,137 @@ class TestGitHubActionAndCiReport:
         assert outputs["verified"] == "false"
         assert outputs["kernels_verified"] == "0"
         assert outputs["kernels_total"] == "1"
+
+
+# ---------------------------------------------------------------------------
+# 7. Real Production `rustc`/Pinocchio `spl_p_token-1.0.0.so` ELF64 Audit
+# ---------------------------------------------------------------------------
+
+
+class TestRealProductionPTokenElf:
+    """Verify full production sBPF decoding & audit on `anza-xyz/agave` `spl_p_token-1.0.0.so`."""
+
+    def test_inspect_real_spl_p_token_so_zero_decode_errors(self) -> None:
+        ptoken_so = _find_ptoken_so()
+        report = inspect_elf64(ptoken_so, display_path="spl_p_token-1.0.0.so")
+
+        assert report["decode_errors"] == 0, f"Decode errors on spl_p_token-1.0.0.so: {report['decode_errors']}"
+        assert report["sha256"] == PTOKEN_V1_SHA256
+        assert report["file_size_bytes"] == 108_600
+        assert report["sbpf_version"] == "v0"
+        assert report["entry_pc"] == 225
+        assert report["text_word_count"] == 12_826
+        assert report["decoded_instr_count"] == 12_061
+        assert report["distinct_opcodes"] >= 50
+
+        hist = report["opcode_histogram"]
+        assert sum(hist.values()) == report["decoded_instr_count"]
+        assert hist["other"] == 0
+        assert hist["alu64"] == 3520
+        assert hist["load"] == 3317
+        assert hist["store"] == 1166
+        assert hist["lddw"] == 765
+
+        # Exact match with `manifest.json` transfer_block at PC 5183..5187
+        expected_words = [0x231F, 0xA0317B, 0x29A81379, 0x230F, 0x29A8317B]
+        tb = report["notable_blocks"]["transfer_block"]
+        assert tb["start_pc"] == 5183
+        assert [int(w, 16) for w in tb["words"]] == expected_words
+
+        # Direct slice & symbol extraction checks
+        sliced = extract_elf64_slice(ptoken_so, 5183, 5188)
+        assert [ins.to_word() for ins in sliced] == expected_words
+        assert [ins.to_asm() for ins in sliced] == [
+            "sub64 r3, r2",
+            "stxdw [r1+160], r3",
+            "ldxdw r3, [r1+10664]",
+            "add64 r3, r2",
+            "stxdw [r1+10664], r3",
+        ]
+
+        entry_instrs = extract_elf64_symbol(ptoken_so, "entrypoint")
+        assert len(entry_instrs) == 6_666
+
+    def test_cli_inspect_elf_and_optimize_elf_pc_range(self, tmp_path: Path) -> None:
+        ptoken_so = _find_ptoken_so()
+        out_json = tmp_path / "ptoken_cli_audit.json"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "optproof.cli",
+                "inspect-elf",
+                str(ptoken_so),
+                "--out-json",
+                str(out_json),
+            ],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert proc.returncode == 0, f"CLI inspect-elf failed:\n{proc.stderr}"
+        assert out_json.exists()
+        parsed = json.loads(out_json.read_text(encoding="utf-8"))
+        assert parsed["decode_errors"] == 0
+        assert parsed["sha256"] == PTOKEN_V1_SHA256
+        assert parsed["decoded_instr_count"] == 12_061
+
+        # Also smoke-test `optimize-elf --pc-range` on real p-token transfer kernel `.so`
+        ref_so = ARTIFACTS_ELF_DIR / "ptoken_transfer_debit_credit_ref.so"
+        probe_name = "cli_pcrange_probe"
+        try:
+            proc_opt = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "optproof.cli",
+                    "optimize-elf",
+                    str(ref_so),
+                    "--pc-range",
+                    "0:15",
+                    "--name",
+                    probe_name,
+                    "--out-dir",
+                    str(tmp_path),
+                ],
+                cwd=str(ROOT_DIR),
+                env=_elan_env(),
+                capture_output=True,
+                text=True,
+                timeout=240,
+            )
+            assert proc_opt.returncode == 0, (
+                f"CLI optimize-elf --pc-range failed:\nSTDOUT:\n{proc_opt.stdout}\nSTDERR:\n{proc_opt.stderr}"
+            )
+            cert = json.loads((tmp_path / f"{probe_name}_cert.json").read_text())
+            assert cert["verified"] is True
+            assert cert["zero_sorry"] is True
+            assert cert["axioms_clean"] is True
+            assert cert["kernel_kind"] == "memory"
+            assert cert["opt_max_cu"] < cert["ref_max_cu"]
+        finally:
+            _cleanup_probe_artifacts(probe_name)
+
+    def test_ptoken_audit_json_and_summary_real_elf_audit(self) -> None:
+        assert PTOKEN_AUDIT_JSON.exists(), f"Missing production ELF audit JSON: {PTOKEN_AUDIT_JSON}"
+        raw = PTOKEN_AUDIT_JSON.read_text(encoding="utf-8")
+        assert not re.search(r"/Users/[A-Za-z0-9_.-]+|/home/[A-Za-z0-9_.-]+", raw)
+
+        def _reject_const(val: str) -> None:
+            raise ValueError(f"Non-standard JSON constant: {val}")
+
+        audit = json.loads(raw, parse_constant=_reject_const)
+        assert audit["decode_errors"] == 0
+        assert audit["sha256"] == PTOKEN_V1_SHA256
+        assert audit["decoded_instr_count"] == 12_061
+        assert audit["notable_blocks"]["transfer_block"]["start_pc"] == 5183
+
+        summary = json.loads(SUMMARY_PATH.read_text(encoding="utf-8"))
+        assert summary.get("version") == "3.0"
+        rea = summary.get("real_elf_audit")
+        assert isinstance(rea, dict)
+        assert rea["sha256"] == PTOKEN_V1_SHA256
+        assert rea["decode_errors"] == 0
+        assert rea["decoded_instr_count"] == 12_061
+        assert rea["audit_json_path"] == "reports/ptoken_elf_audit.json"

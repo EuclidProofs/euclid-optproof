@@ -354,6 +354,75 @@ BENCHMARKS: List[BenchmarkKernel] = [
             exit
         """,
     ),
+    BenchmarkKernel(
+        kernel_id="rustc_u32_zext_flag_pack",
+        title="Rust/LLVM Double u32 Zero-Extension & Account Flag Pack",
+        category="Rust / LLVM Zero-Ext",
+        description=(
+            "Realistic rustc/LLVM-compiled Solana account unpacker on a 32-byte account buffer "
+            "at r1: eliminates double u64->u32->u64 zero-extension (`lsh64 32; rsh64 32; lsh64 32; "
+            "rsh64 32`), redundant u32 zero-ext before 0xFF00 bitmask, redundant mask-after-shift, "
+            "store-to-load reload, dead intermediate write, and branchy zero-flag add guard."
+        ),
+        rust_motivation="Eliminates classic rustc sBPF u32 zero-extension chains, redundant bitmasks, and dead writes.",
+        input_regs=(1,),
+        kernel_kind="memory",
+        mem_size=32,
+        ref_asm="""
+            ldxdw r2, [r1+0]
+            ldxdw r3, [r1+8]
+            lsh64 r2, 32
+            rsh64 r2, 32
+            lsh64 r2, 32
+            rsh64 r2, 32
+            stxdw [r1+16], r2
+            lsh64 r3, 32
+            rsh64 r3, 32
+            and64 r3, 65280
+            rsh64 r3, 8
+            and64 r3, 255
+            stxdw [r1+24], r3
+            ldxdw r4, [r1+16]
+            jeq   r3, 0, +1
+            add64 r4, r3
+            stxdw [r1+16], r4
+            mov64 r0, r4
+            exit
+        """,
+    ),
+    BenchmarkKernel(
+        kernel_id="ptoken_transfer_debit_credit",
+        title="SPL P-Token Transfer Debit/Credit Accounting (PC 5183)",
+        category="SPL P-Token Transfer",
+        description=(
+            "Directly modeled on `spl_p_token-1.0.0.so`'s live PC 5183..5188 transfer debit/credit "
+            "core (`sub64 src, amt; stxdw [r1+0], src; ldxdw dst, [r1+8]; add64 dst, amt; "
+            "stxdw [r1+8], dst; mov64 r0, 0`) wrapped with LLVM-emitted dead intermediate stores, "
+            "store-to-load/redundant reloads, and branchy zero-transfer checks — proving exact "
+            "debit/credit accounting and byte-for-byte `m₂.mem = m₁.mem`."
+        ),
+        rust_motivation="Compresses SPL P-Token debit/credit hot block to minimal branchless PC 5183..5188 core.",
+        input_regs=(1,),
+        kernel_kind="memory",
+        mem_size=32,
+        ref_asm="""
+            ldxdw r2, [r1+16]
+            ldxdw r3, [r1+0]
+            stxdw [r1+0], r3
+            ldxdw r6, [r1+0]
+            jeq   r2, 0, +1
+            sub64 r6, r2
+            stxdw [r1+0], r6
+            ldxdw r5, [r1+16]
+            ldxdw r4, [r1+8]
+            stxdw [r1+8], r4
+            jeq   r5, 0, +1
+            add64 r4, r5
+            stxdw [r1+8], r4
+            mov64 r0, 0
+            exit
+        """,
+    ),
 ]
 
 

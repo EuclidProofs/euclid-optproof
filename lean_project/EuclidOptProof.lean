@@ -11,3 +11,5 @@ import EuclidOptProof.Verified.PinocchioVaultDepositFee
 import EuclidOptProof.Verified.AnchorAccountHeaderBump
 import EuclidOptProof.Verified.ClobOrderSlotUpdate
 import EuclidOptProof.Verified.SplBalanceSplitTransfer
+import EuclidOptProof.Verified.RustcU32ZextFlagPack
+import EuclidOptProof.Verified.PtokenTransferDebitCredit

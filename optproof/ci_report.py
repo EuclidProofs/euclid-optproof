@@ -196,6 +196,22 @@ def render_suite_report(summary: Dict[str, Any]) -> Tuple[str, Dict[str, str]]:
     for cert in kernels:
         lines.append(_format_kernel_row(cert))
 
+    real_elf = summary.get("real_elf_audit")
+    if isinstance(real_elf, dict) and real_elf.get("file_name"):
+        elf_name = _safe_str(real_elf.get("file_name"), "spl_p_token-1.0.0.so")
+        elf_sz = _safe_int(real_elf.get("file_size_bytes"), 0)
+        elf_instrs = _safe_int(real_elf.get("decoded_instr_count"), 0)
+        elf_errs = _safe_int(real_elf.get("decode_errors"), 0)
+        elf_sha = _short_sha(real_elf.get("sha256"))
+        elf_zext = _safe_int(real_elf.get("zext_chain_count"), 0)
+        lines.extend(
+            [
+                "",
+                f"### 🔬 Production Solana Binary Audit (`{elf_name}`)",
+                f"- **Decoded:** `{elf_sz:,} B` (`{elf_instrs:,}` instructions, **`{elf_errs}` decode errors**) · **SHA-256:** {elf_sha} · **LLVM `u32` zext chains detected:** `{elf_zext}`",
+            ]
+        )
+
     lines.extend(
         [
             "",

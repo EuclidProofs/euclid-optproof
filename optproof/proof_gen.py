@@ -317,6 +317,7 @@ def _emit_sym_proof_tree(
     is_memory: bool,
     opt_writes_mem: bool,
     visited: Optional[frozenset[int]] = None,
+    known_props: Optional[Dict[str, bool]] = None,
 ) -> List[str]:
     """Recursively emit Lean 4 symbolic execution tactic tree with unique per-leaf metavariables."""
     lines: List[str] = []
@@ -326,6 +327,7 @@ def _emit_sym_proof_tree(
     cur_regs = dict(sym_regs)
     cur_mem = dict(sym_mem) if sym_mem is not None else None
     cur_visited = set(visited or ())
+    cur_known = dict(known_props or {})
 
     while True:
         if cur_pc in cur_visited:
@@ -369,18 +371,29 @@ def _emit_sym_proof_tree(
 
         if ins.kind == "jmp64":
             prop_str, true_is_taken = _branch_prop(ins, cur_regs)
-            bid = branch_counter[0]
-            branch_counter[0] += 1
-            h_name = f"hb{bid}"
-            lines.append(f"{indent}by_cases {h_name} : {prop_str}")
-
             taken_pc = cur_pc + 1 + ins.off
             fall_pc = cur_pc + 1
             true_pc = taken_pc if true_is_taken else fall_pc
             false_pc = fall_pc if true_is_taken else taken_pc
 
+            # Prune redundant/contradictory branch splits when `prop_str` is already decided along this path
+            if prop_str in cur_known:
+                cur_trace.append(cur_pc)
+                cur_steps += 1
+                cur_pc = true_pc if cur_known[prop_str] else false_pc
+                continue
+
+            bid = branch_counter[0]
+            branch_counter[0] += 1
+            h_name = f"hb{bid}"
+            lines.append(f"{indent}by_cases {h_name} : {prop_str}")
+
             next_trace = cur_trace + [cur_pc]
             frozen_visited = frozenset(cur_visited)
+            true_known = dict(cur_known)
+            true_known[prop_str] = True
+            false_known = dict(cur_known)
+            false_known[prop_str] = False
 
             lines.append(f"{indent}· -- branch `{h_name}` holds")
             lines.append(f"{indent}  try simp [sbpf] at {h_name}")
@@ -401,6 +414,7 @@ def _emit_sym_proof_tree(
                     is_memory=is_memory,
                     opt_writes_mem=opt_writes_mem,
                     visited=frozen_visited,
+                    known_props=true_known,
                 )
             )
             lines.append(f"{indent}· -- branch `¬ ({h_name})` holds")
@@ -422,6 +436,7 @@ def _emit_sym_proof_tree(
                     is_memory=is_memory,
                     opt_writes_mem=opt_writes_mem,
                     visited=frozen_visited,
+                    known_props=false_known,
                 )
             )
             return lines

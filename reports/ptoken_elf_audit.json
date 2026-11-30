@@ -1,0 +1,497 @@
+{
+  "artifact": "lean_project/.lake/packages/svm/examples/p-token/spl_p_token-1.0.0.so",
+  "file_name": "spl_p_token-1.0.0.so",
+  "sha256": "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697",
+  "file_size_bytes": 108600,
+  "e_machine": 263,
+  "e_flags": "0x0",
+  "sbpf_version": "v0",
+  "e_entry": "0x828",
+  "entry_pc": 225,
+  "text_addr": "0x120",
+  "text_offset": 288,
+  "text_size_bytes": 102608,
+  "text_word_count": 12826,
+  "decoded_instr_count": 12061,
+  "decode_errors": 0,
+  "distinct_opcodes": 54,
+  "sections": [
+    {
+      "name": ".text",
+      "addr": "0x120",
+      "offset": 288,
+      "size_bytes": 102608
+    },
+    {
+      "name": ".rodata",
+      "addr": "0x191f0",
+      "offset": 102896,
+      "size_bytes": 2503
+    },
+    {
+      "name": ".data.rel.ro",
+      "addr": "0x19bb8",
+      "offset": 105400,
+      "size_bytes": 344
+    },
+    {
+      "name": ".dynamic",
+      "addr": "0x19d10",
+      "offset": 105744,
+      "size_bytes": 176
+    },
+    {
+      "name": ".dynsym",
+      "addr": "0x19dc0",
+      "offset": 105920,
+      "size_bytes": 216
+    },
+    {
+      "name": ".dynstr",
+      "addr": "0x19e98",
+      "offset": 106136,
+      "size_bytes": 103
+    },
+    {
+      "name": ".rel.dyn",
+      "addr": "0x19f00",
+      "offset": 106240,
+      "size_bytes": 1712
+    },
+    {
+      "name": ".shstrtab",
+      "addr": "0x0",
+      "offset": 107952,
+      "size_bytes": 72
+    }
+  ],
+  "symbols": [
+    {
+      "name": "entrypoint",
+      "vaddr": "0x828",
+      "text_pc": 225,
+      "size_bytes": 57056,
+      "instr_count": 7132,
+      "sym_type": "FUNC",
+      "table": ".dynsym"
+    }
+  ],
+  "external_syscalls": [
+    "sol_get_sysvar",
+    "sol_log_",
+    "sol_memcmp_",
+    "sol_memcpy_",
+    "sol_memset_",
+    "sol_panic_",
+    "sol_set_return_data"
+  ],
+  "opcode_histogram": {
+    "alu64": 3520,
+    "alu32": 0,
+    "load": 3317,
+    "store": 1166,
+    "jmp64": 2474,
+    "ja": 630,
+    "lddw": 765,
+    "call": 158,
+    "callx": 8,
+    "endian": 0,
+    "exit": 23,
+    "other": 0
+  },
+  "hotspots": {
+    "pattern_counts": {
+      "u32_zext_chains": 10,
+      "pow2_div_mod_mul": 0,
+      "redundant_identities": 0,
+      "adjacent_same_slot_loads": 0,
+      "adjacent_store_load_fwd": 0,
+      "dead_stores": 0,
+      "call_sites": 166
+    },
+    "sample_pcs": {
+      "u32_zext_chains": [
+        61,
+        118,
+        183,
+        2142,
+        4358,
+        7357,
+        11806,
+        12588
+      ],
+      "pow2_div_mod_mul": [],
+      "redundant_identities": [],
+      "adjacent_same_slot_loads": [],
+      "adjacent_store_load_fwd": [],
+      "dead_stores": []
+    },
+    "basic_block_count": 3546,
+    "top_memory_hotspots": [
+      {
+        "start_pc": 1447,
+        "end_pc": 1470,
+        "instr_count": 23,
+        "load_count": 8,
+        "store_count": 13,
+        "mem_ops": 21,
+        "preview_asm": [
+          {
+            "pc": 1447,
+            "word": "0x100c40972",
+            "asm": "stb [r9+196], 1"
+          },
+          {
+            "pc": 1448,
+            "word": "0x4279",
+            "asm": "ldxdw r2, [r4+0]"
+          },
+          {
+            "pc": 1449,
+            "word": "0x84079",
+            "asm": "ldxdw r0, [r4+8]"
+          },
+          {
+            "pc": 1450,
+            "word": "0x104679",
+            "asm": "ldxdw r6, [r4+16]"
+          },
+          {
+            "pc": 1451,
+            "word": "0x184479",
+            "asm": "ldxdw r4, [r4+24]"
+          },
+          {
+            "pc": 1452,
+            "word": "0x18437b",
+            "asm": "stxdw [r3+24], r4"
+          },
+          {
+            "pc": 1453,
+            "word": "0x10637b",
+            "asm": "stxdw [r3+16], r6"
+          },
+          {
+            "pc": 1454,
+            "word": "0x8037b",
+            "asm": "stxdw [r3+8], r0"
+          }
+        ]
+      },
+      {
+        "start_pc": 1568,
+        "end_pc": 1590,
+        "instr_count": 22,
+        "load_count": 8,
+        "store_count": 12,
+        "mem_ops": 20,
+        "preview_asm": [
+          {
+            "pc": 1568,
+            "word": "0x100c40972",
+            "asm": "stb [r9+196], 1"
+          },
+          {
+            "pc": 1569,
+            "word": "0x4279",
+            "asm": "ldxdw r2, [r4+0]"
+          },
+          {
+            "pc": 1570,
+            "word": "0x84079",
+            "asm": "ldxdw r0, [r4+8]"
+          },
+          {
+            "pc": 1571,
+            "word": "0x104679",
+            "asm": "ldxdw r6, [r4+16]"
+          },
+          {
+            "pc": 1572,
+            "word": "0x184479",
+            "asm": "ldxdw r4, [r4+24]"
+          },
+          {
+            "pc": 1573,
+            "word": "0x18437b",
+            "asm": "stxdw [r3+24], r4"
+          },
+          {
+            "pc": 1574,
+            "word": "0x10637b",
+            "asm": "stxdw [r3+16], r6"
+          },
+          {
+            "pc": 1575,
+            "word": "0x8037b",
+            "asm": "stxdw [r3+8], r0"
+          }
+        ]
+      },
+      {
+        "start_pc": 4419,
+        "end_pc": 4442,
+        "instr_count": 23,
+        "load_count": 8,
+        "store_count": 12,
+        "mem_ops": 20,
+        "preview_asm": [
+          {
+            "pc": 4419,
+            "word": "0x100c40772",
+            "asm": "stb [r7+196], 1"
+          },
+          {
+            "pc": 4420,
+            "word": "0x4279",
+            "asm": "ldxdw r2, [r4+0]"
+          },
+          {
+            "pc": 4421,
+            "word": "0x84079",
+            "asm": "ldxdw r0, [r4+8]"
+          },
+          {
+            "pc": 4422,
+            "word": "0x104679",
+            "asm": "ldxdw r6, [r4+16]"
+          },
+          {
+            "pc": 4423,
+            "word": "0x184479",
+            "asm": "ldxdw r4, [r4+24]"
+          },
+          {
+            "pc": 4424,
+            "word": "0x18437b",
+            "asm": "stxdw [r3+24], r4"
+          },
+          {
+            "pc": 4425,
+            "word": "0x10637b",
+            "asm": "stxdw [r3+16], r6"
+          },
+          {
+            "pc": 4426,
+            "word": "0x8037b",
+            "asm": "stxdw [r3+8], r0"
+          }
+        ]
+      },
+      {
+        "start_pc": 4598,
+        "end_pc": 4621,
+        "instr_count": 23,
+        "load_count": 8,
+        "store_count": 12,
+        "mem_ops": 20,
+        "preview_asm": [
+          {
+            "pc": 4598,
+            "word": "0x100c40272",
+            "asm": "stb [r2+196], 1"
+          },
+          {
+            "pc": 4599,
+            "word": "0x5379",
+            "asm": "ldxdw r3, [r5+0]"
+          },
+          {
+            "pc": 4600,
+            "word": "0x85679",
+            "asm": "ldxdw r6, [r5+8]"
+          },
+          {
+            "pc": 4601,
+            "word": "0x105779",
+            "asm": "ldxdw r7, [r5+16]"
+          },
+          {
+            "pc": 4602,
+            "word": "0x185579",
+            "asm": "ldxdw r5, [r5+24]"
+          },
+          {
+            "pc": 4603,
+            "word": "0x18547b",
+            "asm": "stxdw [r4+24], r5"
+          },
+          {
+            "pc": 4604,
+            "word": "0x10747b",
+            "asm": "stxdw [r4+16], r7"
+          },
+          {
+            "pc": 4605,
+            "word": "0x8647b",
+            "asm": "stxdw [r4+8], r6"
+          }
+        ]
+      },
+      {
+        "start_pc": 9306,
+        "end_pc": 9329,
+        "instr_count": 23,
+        "load_count": 8,
+        "store_count": 12,
+        "mem_ops": 20,
+        "preview_asm": [
+          {
+            "pc": 9306,
+            "word": "0x100c40872",
+            "asm": "stb [r8+196], 1"
+          },
+          {
+            "pc": 9307,
+            "word": "0x6479",
+            "asm": "ldxdw r4, [r6+0]"
+          },
+          {
+            "pc": 9308,
+            "word": "0x86079",
+            "asm": "ldxdw r0, [r6+8]"
+          },
+          {
+            "pc": 9309,
+            "word": "0x106779",
+            "asm": "ldxdw r7, [r6+16]"
+          },
+          {
+            "pc": 9310,
+            "word": "0x186679",
+            "asm": "ldxdw r6, [r6+24]"
+          },
+          {
+            "pc": 9311,
+            "word": "0x18657b",
+            "asm": "stxdw [r5+24], r6"
+          },
+          {
+            "pc": 9312,
+            "word": "0x10757b",
+            "asm": "stxdw [r5+16], r7"
+          },
+          {
+            "pc": 9313,
+            "word": "0x8057b",
+            "asm": "stxdw [r5+8], r0"
+          }
+        ]
+      },
+      {
+        "start_pc": 1494,
+        "end_pc": 1513,
+        "instr_count": 19,
+        "load_count": 8,
+        "store_count": 10,
+        "mem_ops": 18,
+        "preview_asm": [
+          {
+            "pc": 1494,
+            "word": "0x100c40972",
+            "asm": "stb [r9+196], 1"
+          },
+          {
+            "pc": 1495,
+            "word": "0x4179",
+            "asm": "ldxdw r1, [r4+0]"
+          },
+          {
+            "pc": 1496,
+            "word": "0x84279",
+            "asm": "ldxdw r2, [r4+8]"
+          },
+          {
+            "pc": 1497,
+            "word": "0x104579",
+            "asm": "ldxdw r5, [r4+16]"
+          },
+          {
+            "pc": 1498,
+            "word": "0x184479",
+            "asm": "ldxdw r4, [r4+24]"
+          },
+          {
+            "pc": 1499,
+            "word": "0x18437b",
+            "asm": "stxdw [r3+24], r4"
+          },
+          {
+            "pc": 1500,
+            "word": "0x10537b",
+            "asm": "stxdw [r3+16], r5"
+          },
+          {
+            "pc": 1501,
+            "word": "0x8237b",
+            "asm": "stxdw [r3+8], r2"
+          }
+        ]
+      }
+    ]
+  },
+  "notable_blocks": {
+    "transfer_block": {
+      "name": "SPL P-Token Transfer Debit/Credit Core",
+      "program_id": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "start_pc": 5183,
+      "end_pc": 5188,
+      "words": [
+        "0x231f",
+        "0xa0317b",
+        "0x29a81379",
+        "0x230f",
+        "0x29a8317b"
+      ],
+      "disassembly": [
+        {
+          "pc": 5183,
+          "word": "0x231f",
+          "asm": "sub64 r3, r2"
+        },
+        {
+          "pc": 5184,
+          "word": "0xa0317b",
+          "asm": "stxdw [r1+160], r3"
+        },
+        {
+          "pc": 5185,
+          "word": "0x29a81379",
+          "asm": "ldxdw r3, [r1+10664]"
+        },
+        {
+          "pc": 5186,
+          "word": "0x230f",
+          "asm": "add64 r3, r2"
+        },
+        {
+          "pc": 5187,
+          "word": "0x29a8317b",
+          "asm": "stxdw [r1+10664], r3"
+        }
+      ]
+    },
+    "transfer_return": [
+      {
+        "pc": 5188,
+        "word": "0xb7",
+        "asm": "mov64 r0, 0"
+      },
+      {
+        "pc": 5189,
+        "word": "0xcd1371",
+        "asm": "ldxb r3, [r1+205]"
+      },
+      {
+        "pc": 5190,
+        "word": "0x1fa8f0355",
+        "asm": "jne r3, 1, -1393"
+      },
+      {
+        "pc": 3798,
+        "word": "0x95",
+        "asm": "exit"
+      }
+    ]
+  }
+}

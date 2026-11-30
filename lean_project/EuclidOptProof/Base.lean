@@ -218,6 +218,68 @@ theorem storeLE64_storeLE64_sort (b : ByteArray) (w₁ : Nat) (v₁ : U64) (n₁
       storeLE64 (storeLE64 b w₂ v₂ n₂) w₁ v₁ n₁ :=
   storeLE64_storeLE64_comm b w₁ v₁ n₁ w₂ v₂ n₂ (Or.inr hlt)
 
+/-- Extracting byte `k` from a little-endian integer decoded by `loadLE`. -/
+theorem loadLE_div_pow_mod (b : ByteArray) (off n k : Nat) (hk : k < n) :
+    (loadLE b off n / 256 ^ k) % 256 = (b.get! (off + k)).toNat := by
+  induction n generalizing off k with
+  | zero => omega
+  | succ n ih =>
+    cases k with
+    | zero =>
+      simp only [loadLE, Nat.pow_zero, Nat.div_one, Nat.add_zero]
+      have hlt : (b.get! off).toNat < 256 := (b.get! off).toNat_lt
+      omega
+    | succ k =>
+      have hdiv : loadLE b off (n + 1) / 256 ^ (k + 1) = loadLE b (off + 1) n / 256 ^ k := by
+        rw [Nat.pow_succ', ← Nat.div_div_eq_div_mul]
+        have hstep : loadLE b off (n + 1) / 256 = loadLE b (off + 1) n := by
+          simp only [loadLE]
+          have hlt : (b.get! off).toNat < 256 := (b.get! off).toNat_lt
+          omega
+        rw [hstep]
+      rw [hdiv, ih (off + 1) k (by omega)]
+      have hidx : off + 1 + k = off + (k + 1) := by omega
+      rw [hidx]
+
+/-- Writing back the exact 8-byte value already stored at any slot is unconditionally a no-op. -/
+theorem storeLE64_loadLE64_self (b : ByteArray) (off : Nat) :
+    storeLE64 b off (loadLE64 b off 8) 8 = b := by
+  rw [storeLE64_eq_storeLE, loadLE64_toNat _ _ _ (by decide)]
+  apply bytes_eq_of_loadLE (by simp [storeLE_size])
+  intro i hi
+  have hbi : i < b.size := by simpa [storeLE_size] using hi
+  change ((storeLE b off (loadLE b off 8) 8).get! i).toNat + 256 * 0 = (b.get! i).toNat + 256 * 0
+  simp only [Nat.mul_zero, Nat.add_zero]
+  by_cases hin : off ≤ i ∧ i < off + 8
+  · rw [getByte_storeLE_inside _ _ _ _ _ hin.1 hin.2 hbi,
+      loadLE_div_pow_mod b off 8 (i - off) (by omega)]
+    have hidx : off + (i - off) = i := by omega
+    rw [hidx, UInt8.ofNat_toNat]
+  · rw [getByte_storeLE_outside _ _ _ _ _ (by omega)]
+
+/-- Writing back an input region's existing `ByteArray` is a no-op on `Memory`. -/
+theorem setBytes_bytes_input {mem : Memory} {i : Nat} {r : InputRegion}
+    (h : mem.input[i]? = some r) :
+    mem.setBytes (.input i) r.data = mem := by
+  cases mem with
+  | mk rodata stack heap input resizeDelta =>
+    simp only [Memory.setBytes]
+    congr 1
+    apply Array.ext
+    · simp [Array.size_modify]
+    · intro j hj₁ hj₂
+      by_cases hij : i = j
+      · subst hij
+        simp only [Array.getElem_modify, ↓reduceIte]
+        have hget : input[i] = r := by
+          have := Array.getElem?_eq_some_iff.mp h
+          exact this.2
+        cases hr : input[i]
+        rw [hr] at hget
+        cases hget
+        rfl
+      · simp [Array.getElem_modify, hij]
+
 theorem storeLE64_congr {b₁ b₂ : ByteArray} {off n : Nat} {v₁ v₂ : U64}
     (hv : v₁ = v₂) (hb : b₁ = b₂) :
     storeLE64 b₁ off v₁ n = storeLE64 b₂ off v₂ n := by
@@ -307,7 +369,8 @@ macro "sbpf_mem_eq" hbuf:ident : tactic =>
 
 /-- Close a byte-for-byte Solana VM memory equality goal (`m'.mem = ...`) by normalizing both
 sides to canonical ascending-offset `storeLE64` chains, peeling each slot via `storeLE64_congr`,
-discharging every stored 64-bit word equality via `bv_decide`, and closing the base buffer by `rfl`. -/
+discharging every stored 64-bit word equality via `bv_decide`, and closing the base buffer by `rfl`.
+Also handles early-exit branches where a zero-delta writeback collapses to `m.mem`. -/
 macro "sbpf_buf_eq" hbuf:ident : tactic =>
   `(tactic| (
     try simp [sbpf]
@@ -323,6 +386,15 @@ macro "sbpf_buf_eq" hbuf:ident : tactic =>
             first | done | bv_decide)
         )
         rfl
+      )
+    | (
+        try simp [sbpf, *]
+        try simp only [
+          bytes_setBytes_input ($hbuf).slot,
+          bytes_input_eq ($hbuf).slot,
+          storeLE64_loadLE64_self,
+          setBytes_bytes_input ($hbuf).slot]
+        done
       )
   ))
 

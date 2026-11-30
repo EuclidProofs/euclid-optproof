@@ -254,10 +254,36 @@ def _pass_algebraic_identities(prog: List[Instr], log: List[str]) -> Tuple[List[
                 log.append(f"identity_elim: drop self-{ins.op} `{ins.to_asm()}` at pc {i}")
                 return _replace_slice(prog, i, i + 1, []), True
 
-        # 3-instruction pattern: redundant mask after mask+rsh
-        #   `and64 dst, M1; rsh64 dst, k; and64 dst, M2` where `(sx32(M1) >> k) ⊆ sx32(M2)`
+        # 4-instruction LLVM/Rust pattern: idempotent/nested zero-extension chains
+        #   `lsh64 r, k1; rsh64 r, k1; lsh64 r, k2; rsh64 r, k2` -> `lsh64 r, max(k1,k2); rsh64 r, max(k1,k2)`
+        #   (e.g., rustc's double `u64 -> u32 -> u64` zero-ext `lsh64 32; rsh64 32; lsh64 32; rsh64 32`)
+        if (
+            i + 3 < n
+            and (i + 1) not in targets
+            and (i + 2) not in targets
+            and (i + 3) not in targets
+        ):
+            p0, p1, p2, p3 = prog[i], prog[i + 1], prog[i + 2], prog[i + 3]
+            if (
+                p0.kind == "alu64" and p0.op == "lsh" and p0.src_reg is None
+                and p1.kind == "alu64" and p1.op == "rsh" and p1.src_reg is None and p1.dst == p0.dst
+                and p2.kind == "alu64" and p2.op == "lsh" and p2.src_reg is None and p2.dst == p0.dst
+                and p3.kind == "alu64" and p3.op == "rsh" and p3.src_reg is None and p3.dst == p0.dst
+            ):
+                k1a, k1b = sx32(p0.imm) % 64, sx32(p1.imm) % 64
+                k2a, k2b = sx32(p2.imm) % 64, sx32(p3.imm) % 64
+                if k1a == k1b and k2a == k2b:
+                    k_eff = max(k1a, k2a)
+                    log.append(
+                        f"zext_dedup: collapsed double shift-zext ({k1a}, {k2a}) on r{p0.dst} -> single ({k_eff})"
+                    )
+                    repl = [alu64_imm("lsh", p0.dst, k_eff), alu64_imm("rsh", p0.dst, k_eff)]
+                    return _replace_slice(prog, i, i + 4, repl), True
+
+        # 3-instruction patterns: redundant mask-after-shift & redundant u32 zero-ext around narrow mask
         if i + 2 < n and (i + 1) not in targets and (i + 2) not in targets:
             p0, p1, p2 = prog[i], prog[i + 1], prog[i + 2]
+            # `and64 dst, M1; rsh64 dst, k; and64 dst, M2` where `(sx32(M1) >> k) ⊆ sx32(M2)`
             if (
                 p0.kind == "alu64" and p0.op == "and" and p0.src_reg is None
                 and p1.kind == "alu64" and p1.op == "rsh" and p1.src_reg is None and p1.dst == p0.dst
@@ -272,6 +298,38 @@ def _pass_algebraic_identities(prog: List[Instr], log: List[str]) -> Tuple[List[
                         f"mask_after_shift: dropped redundant `{p2.to_asm()}` after `{p0.to_asm()}; {p1.to_asm()}`"
                     )
                     return _replace_slice(prog, i + 2, i + 3, []), True
+
+            # `lsh64 dst, k; rsh64 dst, k; and64 dst, M` where M already clears top `k` bits
+            if (
+                p0.kind == "alu64" and p0.op == "lsh" and p0.src_reg is None
+                and p1.kind == "alu64" and p1.op == "rsh" and p1.src_reg is None and p1.dst == p0.dst
+                and p2.kind == "alu64" and p2.op == "and" and p2.src_reg is None and p2.dst == p0.dst
+            ):
+                k1, k2 = sx32(p0.imm) % 64, sx32(p1.imm) % 64
+                if k1 == k2 and k1 > 0:
+                    keep_mask = (1 << (64 - k1)) - 1
+                    m_val = sx32(p2.imm)
+                    if (m_val & keep_mask) == m_val:
+                        log.append(
+                            f"zext_mask_elim: dropped redundant zext `{p0.to_asm()}; {p1.to_asm()}` before `{p2.to_asm()}`"
+                        )
+                        return _replace_slice(prog, i, i + 2, []), True
+
+            # `and64 dst, M; lsh64 dst, k; rsh64 dst, k` where M already clears top `k` bits
+            if (
+                p0.kind == "alu64" and p0.op == "and" and p0.src_reg is None
+                and p1.kind == "alu64" and p1.op == "lsh" and p1.src_reg is None and p1.dst == p0.dst
+                and p2.kind == "alu64" and p2.op == "rsh" and p2.src_reg is None and p2.dst == p0.dst
+            ):
+                k1, k2 = sx32(p1.imm) % 64, sx32(p2.imm) % 64
+                if k1 == k2 and k1 > 0:
+                    keep_mask = (1 << (64 - k1)) - 1
+                    m_val = sx32(p0.imm)
+                    if (m_val & keep_mask) == m_val:
+                        log.append(
+                            f"zext_mask_elim: dropped redundant zext `{p1.to_asm()}; {p2.to_asm()}` after `{p0.to_asm()}`"
+                        )
+                        return _replace_slice(prog, i + 1, i + 3, []), True
 
         # Consecutive 2-instruction same-register folding (only if i+1 is not a jump target)
         if i + 1 < n and (i + 1) not in targets:
@@ -617,6 +675,23 @@ def _pass_branchless_idioms(prog: List[Instr], log: List[str]) -> Tuple[List[Ins
                     "branchless_bitfield: collapsed 7-instr zero-checked bitfield extract -> 4-instr straight-line"
                 )
                 return _replace_slice(prog, i, i + 7, repl), True
+
+        # Pattern 6: Branchy Right-Identity Zero-Guard Elimination
+        #   i+0: jeq   r_src, 0, +1
+        #   i+1: <op>64 r_dst, r_src   (op ∈ {add, sub, or, xor, lsh, rsh, arsh}, where 0 is right identity)
+        #   ==>  <op>64 r_dst, r_src   (1 CU vs 1 CU when r_src == 0; 1 CU vs 2 CUs when r_src != 0)
+        if i + 1 < n and not _has_external_jump_into_interior(prog, i, i + 2):
+            p0, p1 = prog[i], prog[i + 1]
+            if (
+                p0.kind == "jmp64" and p0.op == "eq" and p0.src_reg is None
+                and to_i32(p0.imm) == 0 and p0.off == 1
+                and p1.kind == "alu64" and p1.src_reg == p0.dst
+                and p1.op in ("add", "sub", "or", "xor", "lsh", "rsh", "arsh")
+            ):
+                log.append(
+                    f"branchless_id_guard: removed redundant zero-guard `{p0.to_asm()}` before `{p1.to_asm()}`"
+                )
+                return _replace_slice(prog, i, i + 2, [p1]), True
 
     return prog, False
 
