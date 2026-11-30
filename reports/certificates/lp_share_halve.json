@@ -1,0 +1,63 @@
+{
+  "kernel_id": "lp_share_halve",
+  "title": "AMM Midpoint / LP Share Halving",
+  "category": "AMM / Liquidity Math",
+  "description": "Branchy parity-checked integer halving (used in constant-product AMM midpoint splits and binary tick search) lowered to branchless single right-shift.",
+  "verified": true,
+  "verification_time_sec": 4.998,
+  "generated_utc": "2026-11-30T22:15:43.723861+00:00",
+  "lean_toolchain": "leanprover/lean4-nightly:nightly-2026-11-17",
+  "lean_svm_commit": "b74f415",
+  "lean_module": "EuclidOptProof.Verified.LpShareHalve",
+  "lean_theorem": "EuclidOptProof.Verified.LpShareHalve.opt_refines",
+  "lean_file": "lean_project/EuclidOptProof/Verified/LpShareHalve.lean",
+  "axioms_used": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound",
+    "EuclidOptProof.Verified.LpShareHalve.ref_exits._native.bv_decide.ax_1_7"
+  ],
+  "zero_sorry": true,
+  "axioms_clean": true,
+  "ref_sha256": "eab251bd72ef20479e5350e6c4547e5c7dbeeab91b4764b45dae7cbe4472243e",
+  "opt_sha256": "aee6ceb1aff3adb6f26c1a01800f27eec593a40065ce448b09207a9c7419ee5d",
+  "ref_instr_count": 7,
+  "opt_instr_count": 3,
+  "ref_size_bytes": 56,
+  "opt_size_bytes": 24,
+  "ref_min_cu": 6,
+  "ref_max_cu": 7,
+  "opt_min_cu": 3,
+  "opt_max_cu": 3,
+  "worst_case_cu_saved": 4,
+  "worst_case_pct_saved": 57.14,
+  "passes_applied": [
+    "strength_reduce: div64 r0, 2 -> rsh64 r0, 1",
+    "branchless_floor_div: collapsed 6-instr branchy /2 at pc 0 -> 2-instr rsh64 1"
+  ],
+  "fuzz_cases_passed": 10036,
+  "ref_disassembly": " 0: mov64 r0, r1\n 1: mov64 r3, r1\n 2: and64 r3, 1\n 3: jeq r3, 0, +1\n 4: sub64 r0, 1\n 5: div64 r0, 2\n 6: exit",
+  "opt_disassembly": " 0: mov64 r0, r1\n 1: rsh64 r0, 1\n 2: exit",
+  "ref_words_hex": [
+    "0x00000000000010bf",
+    "0x00000000000013bf",
+    "0x0000000100000357",
+    "0x0000000000010315",
+    "0x0000000100000017",
+    "0x0000000200000037",
+    "0x0000000000000095"
+  ],
+  "opt_words_hex": [
+    "0x00000000000010bf",
+    "0x0000000100000077",
+    "0x0000000000000095"
+  ],
+  "rust_motivation": "Replaces branchy even/odd parity check + u64 div-by-2 with single `rsh64 1`.",
+  "ref_elf_path": "artifacts/elf/lp_share_halve_ref.so",
+  "opt_elf_path": "artifacts/elf/lp_share_halve_opt.so",
+  "ref_elf_sha256": "0cfa2c7e3a60c3955fc1eb6f33a485f3877dd7907ca5b79a63cdfbf0ddbc04a5",
+  "opt_elf_sha256": "46cbe55d6f17d80501a71dc0802f0b0e61f765ff6d7e5718857c6ff12bad622e",
+  "ref_elf_bytes": 336,
+  "opt_elf_bytes": 304,
+  "error_message": null
+}

@@ -1,0 +1,16 @@
+name = "euclid_optproof"
+version = "0.1.0"
+defaultTargets = ["EuclidOptProof"]
+
+[leanOptions]
+warningAsError = true
+
+[[require]]
+name = "svm"
+git = "https://github.com/asymmetric-research/lean-svm.git"
+rev = "b74f415"
+
+[[lean_lib]]
+name = "EuclidOptProof"
+roots = ["EuclidOptProof"]
+globs = ["EuclidOptProof.+"]
