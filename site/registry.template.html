@@ -164,7 +164,10 @@ python3 -m optproof.cli registry build</pre>
   "use strict";
   var data = JSON.parse(document.getElementById("registry-data").textContent);
   var records = data.records;
-  var RPC = new URLSearchParams(location.search).get("rpc") || "https://api.mainnet-beta.solana.com";
+  // Tried in order. publicnode.com accepts requests from browsers; Solana's own public node usually answers 403.
+  var RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+  var customRpc = new URLSearchParams(location.search).get("rpc");
+  if (customRpc) RPCS.unshift(customRpc);
   var UPGRADEABLE = "BPFLoaderUpgradeab1e11111111111111111111111";
   var LABEL = { proved: "Proved in Lean", open: "Open", external: "External, not re-checked" };
 
@@ -190,12 +193,22 @@ python3 -m optproof.cli registry build</pre>
     for (var i = 0; i < bytes.length && bytes[i] === 0; i++) out = "1" + out;
     return out;
   }
+  async function rpcCall(addr) {
+    var last;
+    for (var i = 0; i < RPCS.length; i++) {
+      try {
+        var res = await fetch(RPCS[i], { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [addr, { encoding: "base64" }] }) });
+        if (!res.ok) throw new Error("answered " + res.status);
+        var body = await res.json();
+        if (body.error) throw new Error(body.error.message || "RPC error");
+        return body;
+      } catch (e) { last = new URL(RPCS[i]).host + " " + (e.message === "Failed to fetch" ? "refused the connection" : e.message); }
+    }
+    throw new Error("no RPC node answered (last: " + last + ")");
+  }
   async function account(addr) {
-    var res = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [addr, { encoding: "base64" }] }) });
-    if (!res.ok) throw new Error("the RPC node answered " + res.status);
-    var body = await res.json();
-    if (body.error) throw new Error(body.error.message || "RPC error");
+    var body = await rpcCall(addr);
     if (!body.result.value) throw new Error("no account at this address");
     var bin = atob(body.result.value.data[0]), bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -223,7 +236,7 @@ python3 -m optproof.cli registry build</pre>
           : "Mainnet runs " + short(sha, 10) + ". It has no record."; }
       } catch (e) {
         out.className = "result failed";
-        out.textContent = "Could not compare: " + e.message + ". Public RPC nodes often refuse browsers; add ?rpc=<your RPC URL> to this page's address and try again.";
+        out.textContent = "Could not compare: " + e.message + ". To use your own node, add ?rpc=<your RPC URL> to this page's address.";
       }
       btn.disabled = false;
     }] });
