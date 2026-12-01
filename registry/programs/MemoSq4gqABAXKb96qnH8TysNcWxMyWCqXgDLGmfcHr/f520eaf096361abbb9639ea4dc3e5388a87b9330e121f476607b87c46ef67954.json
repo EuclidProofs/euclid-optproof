@@ -26,5 +26,34 @@
       "zext_mov32: middle word is an entry point": 1
     }
   },
-  "properties": []
+  "properties": [
+    {
+      "id": "syscalls-log-or-abort",
+      "title": "The program can only ever call abort and sol_log_",
+      "status": "proved",
+      "issuer": "EUCLID",
+      "statement": "No execution of this binary, on any input and from any state, requests a system call other than abort or sol_log_. In particular it can never invoke another program, so it cannot ask any program to act using the signatures it was given.",
+      "lean": {
+        "path": "lean_project/EuclidOptProof/Registry/Memo.lean",
+        "module": "EuclidOptProof.Registry.Memo",
+        "theorems": 6,
+        "main_theorems": [
+          "syscalls_only_log_or_abort",
+          "never_invokes"
+        ],
+        "toolchain": "leanprover/lean4-nightly:nightly-2026-11-17",
+        "semantics": "asymmetric-research/lean-svm b74f415",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound",
+          "native_decide (trusts Lean's compiler for the checks of the concrete binary)"
+        ],
+        "binds_sha256": [
+          "f520eaf096361abbb9639ea4dc3e5388a87b9330e121f476607b87c46ef67954"
+        ]
+      },
+      "limits": "Proved for the program lean-svm's loader builds from these bytes, with no feature gates active and with all of them active. It does not cover what Memo writes into its own input; the Solana runtime, not this proof, is what rejects changes to accounts a program does not own."
+    }
+  ]
 }
