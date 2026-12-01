@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+    "name": "Pump.fun",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "0d3baab02d7549b747b3901281d0d33042dd3a0f0478ca08047a935dec8c4edc",
+    "bytes": 1955512,
+    "sbpf_version": 0,
+    "text_words": 225645,
+    "decoded_instrs": 217686,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 474715515,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 740,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 645,
+      "jump_thread": 49,
+      "zext_mov32": 46
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 2
+    }
+  },
+  "properties": []
+}

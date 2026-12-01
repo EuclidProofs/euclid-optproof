@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+    "name": "Squads v4",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "ae9587376b1d5febf83f558b87ed876cdd4bdcc9ad877f257992287fb09d0b11",
+    "bytes": 980176,
+    "sbpf_version": 0,
+    "text_words": 110107,
+    "decoded_instrs": 106170,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 302582236,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 497,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 403,
+      "jump_thread": 18,
+      "zext_mov32": 76
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 4
+    }
+  },
+  "properties": []
+}

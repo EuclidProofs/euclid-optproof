@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    "name": "Token-2022",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "3dde54d202caa2d10514fd58a154df5f26f07643f9f5fd0402ff08084f0cb954",
+    "bytes": 611056,
+    "sbpf_version": 0,
+    "text_words": 66455,
+    "decoded_instrs": 64164,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 460497271,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 334,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 184,
+      "jump_thread": 40,
+      "zext_mov32": 110
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 12
+    }
+  },
+  "properties": []
+}

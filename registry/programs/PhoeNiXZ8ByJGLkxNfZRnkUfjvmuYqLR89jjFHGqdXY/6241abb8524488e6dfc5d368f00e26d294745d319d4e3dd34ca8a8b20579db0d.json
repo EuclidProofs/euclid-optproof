@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY",
+    "name": "Phoenix",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "6241abb8524488e6dfc5d368f00e26d294745d319d4e3dd34ca8a8b20579db0d",
+    "bytes": 1344472,
+    "sbpf_version": 0,
+    "text_words": 148777,
+    "decoded_instrs": 144233,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 231433470,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 1294,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 462,
+      "jump_thread": 86,
+      "zext_mov32": 746
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 83
+    }
+  },
+  "properties": []
+}

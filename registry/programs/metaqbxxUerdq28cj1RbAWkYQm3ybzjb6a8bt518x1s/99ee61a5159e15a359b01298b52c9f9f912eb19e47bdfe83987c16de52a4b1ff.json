@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+    "name": "Metaplex Token Metadata",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "99ee61a5159e15a359b01298b52c9f9f912eb19e47bdfe83987c16de52a4b1ff",
+    "bytes": 707448,
+    "sbpf_version": 0,
+    "text_words": 78505,
+    "decoded_instrs": 76037,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 380725176,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 945,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 875,
+      "jump_thread": 20,
+      "zext_mov32": 50
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 4
+    }
+  },
+  "properties": []
+}

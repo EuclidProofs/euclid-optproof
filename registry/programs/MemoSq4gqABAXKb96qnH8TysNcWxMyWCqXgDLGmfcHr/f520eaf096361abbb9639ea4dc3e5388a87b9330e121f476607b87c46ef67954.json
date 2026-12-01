@@ -1,0 +1,30 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+    "name": "SPL Memo",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "f520eaf096361abbb9639ea4dc3e5388a87b9330e121f476607b87c46ef67954",
+    "bytes": 74800,
+    "sbpf_version": 0,
+    "text_words": 7233,
+    "decoded_instrs": 7024,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 43,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 33,
+      "jump_thread": 4,
+      "zext_mov32": 6
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 1
+    }
+  },
+  "properties": []
+}

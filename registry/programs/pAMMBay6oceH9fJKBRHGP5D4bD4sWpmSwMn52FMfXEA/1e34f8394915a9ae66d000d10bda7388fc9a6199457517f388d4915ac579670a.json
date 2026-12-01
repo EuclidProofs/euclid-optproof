@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+    "name": "Pump AMM",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "1e34f8394915a9ae66d000d10bda7388fc9a6199457517f388d4915ac579670a",
+    "bytes": 1271752,
+    "sbpf_version": 0,
+    "text_words": 145038,
+    "decoded_instrs": 139496,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 471854493,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 557,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 503,
+      "jump_thread": 23,
+      "zext_mov32": 31
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 3
+    }
+  },
+  "properties": []
+}

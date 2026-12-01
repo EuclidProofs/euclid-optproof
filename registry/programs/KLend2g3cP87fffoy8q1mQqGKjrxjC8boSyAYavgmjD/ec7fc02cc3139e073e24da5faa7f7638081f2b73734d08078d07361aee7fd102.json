@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+    "name": "Kamino Lend",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "ec7fc02cc3139e073e24da5faa7f7638081f2b73734d08078d07361aee7fd102",
+    "bytes": 2549112,
+    "sbpf_version": 0,
+    "text_words": 277465,
+    "decoded_instrs": 266872,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 472935074,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 893,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 665,
+      "jump_thread": 59,
+      "zext_mov32": 169
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 4
+    }
+  },
+  "properties": []
+}

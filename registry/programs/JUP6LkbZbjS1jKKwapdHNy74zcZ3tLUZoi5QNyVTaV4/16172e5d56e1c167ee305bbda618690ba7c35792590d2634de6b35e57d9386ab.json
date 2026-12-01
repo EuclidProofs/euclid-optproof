@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    "name": "Jupiter Aggregator v6",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "16172e5d56e1c167ee305bbda618690ba7c35792590d2634de6b35e57d9386ab",
+    "bytes": 2154136,
+    "sbpf_version": 0,
+    "text_words": 254078,
+    "decoded_instrs": 247569,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 475802870,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 1813,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 1260,
+      "jump_thread": 15,
+      "zext_mov32": 538
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 38
+    }
+  },
+  "properties": []
+}

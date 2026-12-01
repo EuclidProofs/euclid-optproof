@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    "name": "Raydium AMM v4",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "3849aece6fee86df0090d2824396f29220b5948da34d2ab5c7167655684a6467",
+    "bytes": 308616,
+    "sbpf_version": 0,
+    "text_words": 33778,
+    "decoded_instrs": 32557,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 445763204,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 123,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 86,
+      "jump_thread": 3,
+      "zext_mov32": 34
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 3
+    }
+  },
+  "properties": []
+}

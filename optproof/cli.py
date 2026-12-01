@@ -606,6 +606,31 @@ def cmd_realpatch(args: argparse.Namespace) -> int:
     return 0 if v["ok"] and not bind_errors else 1
 
 
+def cmd_registry(args: argparse.Namespace) -> int:
+    """EUCLID Registry: records of deployed binaries and the properties proved about them."""
+    from optproof import registry
+
+    if args.action == "add":
+        path = registry.add(args.elf_path, args.program_id, args.name, source=args.source or "")
+        print(f"recorded {path.relative_to(registry.REPO)}")
+    elif args.action == "add-dir":
+        for path in registry.add_dir(args.bin_dir):
+            print(f"recorded {path.relative_to(registry.REPO)}")
+    elif args.action == "verify":
+        errors = []
+        for path in sorted(registry.PROGRAMS_DIR.glob("*/*.json")):
+            errors += registry.validate(json.loads(path.read_text()), path)
+        for e in errors:
+            print(f"ERROR {e}")
+        if errors:
+            return 1
+        print(f"{len(registry.load_all())} record(s) valid")
+        return 0
+    summary = registry.build()
+    print(f"registry: {summary['records']} record(s), properties {summary['properties']} -> {summary['site']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="optproof.cli",
@@ -661,6 +686,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_rp.add_argument("--out-dir", default="reports/realpatch", help="Where to write the patched .so and JSON report")
     p_rp.add_argument("--lean-module", default=None, help="Also emit Lean certificates as EuclidOptProof.RealPatch.<MODULE>")
     p_rp.set_defaults(func=cmd_realpatch)
+
+    p_reg = sub.add_parser("registry", help="EUCLID Registry: record binaries, validate records, build the site")
+    reg_sub = p_reg.add_subparsers(dest="action", required=True)
+    r_add = reg_sub.add_parser("add", help="Record one program binary (scans it for provable rewrites)")
+    r_add.add_argument("elf_path")
+    r_add.add_argument("--program-id", required=True)
+    r_add.add_argument("--name", required=True)
+    r_add.add_argument("--source", default="", help="Where the binary came from")
+    r_dir = reg_sub.add_parser("add-dir", help="Record every binary downloaded by scan/dump_programs.py")
+    r_dir.add_argument("bin_dir", nargs="?", default="scan/bin")
+    reg_sub.add_parser("verify", help="Validate every record and its Lean sources")
+    reg_sub.add_parser("build", help="Validate, then write registry/index.json and docs/registry/index.html")
+    p_reg.set_defaults(func=cmd_registry)
 
     return parser
 

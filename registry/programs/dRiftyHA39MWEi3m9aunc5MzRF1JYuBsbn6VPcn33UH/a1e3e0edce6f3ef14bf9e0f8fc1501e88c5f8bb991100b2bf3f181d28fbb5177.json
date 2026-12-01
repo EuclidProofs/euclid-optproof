@@ -1,0 +1,30 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH",
+    "name": "Drift v2",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "a1e3e0edce6f3ef14bf9e0f8fc1501e88c5f8bb991100b2bf3f181d28fbb5177",
+    "bytes": 193728,
+    "sbpf_version": 0,
+    "text_words": 19819,
+    "decoded_instrs": 18748,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 429731225,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 126,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 94,
+      "zext_mov32": 32
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 4
+    }
+  },
+  "properties": []
+}

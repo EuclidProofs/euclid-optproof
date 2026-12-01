@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EUCLID Registry</title>
+<meta name="description" content="Machine-checked properties of deployed Solana programs, tied to the exact bytes on chain.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;500&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #eef2f5; --sheet: #fbfcfd; --ink: #0f1b2d; --quiet: #51607a; --rule: #c5ced8;
+  --proved: #0a6b4d; --open: #a8620a; --external: #4a4f8f; --bad: #a3262a; --link: #2b3fd6;
+  --serif: "STIX Two Text", "Cambria", Georgia, serif;
+  --sans: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); color: var(--ink); font: 17px/1.5 var(--sans); }
+body { margin: 0 auto; max-width: 60rem; padding: 2.5rem 1.25rem 5rem; }
+a { color: var(--link); text-underline-offset: 0.15em; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+code, .hash { font-family: var(--mono); font-size: 0.82em; overflow-wrap: anywhere; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.15; margin: 0; }
+
+.masthead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; }
+.masthead .mark { font-family: var(--serif); font-size: 1.25rem; font-weight: 600; letter-spacing: 0.01em; }
+.masthead nav { display: flex; gap: 1.25rem; font-size: 0.9rem; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.4rem); margin-top: 3rem; max-width: 18ch; letter-spacing: -0.01em; }
+.lede { color: var(--quiet); max-width: 38rem; margin: 1rem 0 0; }
+
+.lookup { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lookup label { flex-basis: 100%; font-weight: 700; font-size: 0.9rem; }
+.lookup input { flex: 1 1 18rem; min-width: 0; font: 400 0.95rem var(--mono); padding: 0.75rem 0.85rem; color: var(--ink);
+  background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 2px; }
+button { font: 700 0.95rem var(--sans); padding: 0.75rem 1.1rem; border-radius: 2px; cursor: pointer;
+  background: var(--ink); color: var(--sheet); border: 1.5px solid var(--ink); }
+button.plain { background: transparent; color: var(--ink); }
+button[disabled] { opacity: 0.55; cursor: progress; }
+
+.record { margin-top: 2rem; background: var(--sheet); border: 1px solid var(--rule); border-top: 4px solid var(--ink); padding: 1.5rem 1.5rem 0.5rem; }
+.record h2 { font-size: 1.6rem; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1.25rem; margin: 1rem 0 0; font-size: 0.92rem; }
+.facts dt { color: var(--quiet); }
+.facts dd { margin: 0; }
+.live { margin: 1.1rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; font-size: 0.92rem; }
+.live .result { flex: 1 1 16rem; }
+.live .ok { color: var(--proved); font-weight: 700; }
+.live .differs, .live .failed { color: var(--bad); font-weight: 700; }
+
+/* The signature element: each property is set like a theorem, closed by a tombstone when proved. */
+.properties { list-style: none; margin: 1.75rem -1.5rem 0; padding: 0; }
+.property { display: grid; grid-template-columns: 3.25rem 1fr; padding: 1.35rem 1.5rem 1.35rem 0; border-top: 1px solid var(--rule); }
+.tomb { justify-self: center; margin-top: 0.3rem; width: 1.05rem; height: 1.05rem; border: 2px solid var(--c); }
+.property[data-status="proved"] { --c: var(--proved); }
+.property[data-status="proved"] .tomb { background: var(--c); }
+.property[data-status="open"] { --c: var(--open); }
+.property[data-status="open"] .tomb { border-style: dashed; }
+.property[data-status="external"] { --c: var(--external); }
+.property[data-status="external"] .tomb { background: linear-gradient(135deg, var(--c) 50%, transparent 50%); }
+.property .status { color: var(--c); font-weight: 700; font-size: 0.88rem; }
+.property h3 { font-size: 1.2rem; margin-top: 0.15rem; }
+.property .statement { font-family: var(--serif); font-size: 1.08rem; line-height: 1.6; margin: 0.5rem 0 0; max-width: 40rem; }
+.property .note { color: var(--quiet); font-size: 0.9rem; margin: 0.6rem 0 0; max-width: 40rem; }
+.property details { margin-top: 0.7rem; font-size: 0.88rem; }
+.property summary { cursor: pointer; color: var(--link); width: max-content; }
+.property details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.6rem 0 0; }
+.property details dt { color: var(--quiet); }
+.property details dd { margin: 0; }
+
+.empty { margin-top: 2rem; background: var(--sheet); border: 1px dashed var(--quiet); padding: 1.5rem; }
+.empty h2 { font-size: 1.4rem; }
+.empty p { max-width: 40rem; }
+
+section.block { margin-top: 4rem; }
+section.block > h2 { font-size: 1.7rem; }
+table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.92rem; }
+th { text-align: left; font-weight: 700; color: var(--quiet); border-bottom: 1.5px solid var(--ink); padding: 0.4rem 0.75rem 0.4rem 0; }
+td { border-bottom: 1px solid var(--rule); padding: 0.6rem 0.75rem 0.6rem 0; vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td button { all: unset; cursor: pointer; color: var(--link); text-decoration: underline; text-underline-offset: 0.15em; font-weight: 700; }
+td button:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.25rem 2rem; margin-top: 1.25rem; padding: 0; list-style: none; }
+.legend li { display: grid; grid-template-columns: 1.6rem 1fr; }
+.legend .tomb { margin-top: 0.3rem; justify-self: start; }
+.legend b { display: block; }
+pre { background: var(--ink); color: #e6ecf3; padding: 1rem 1.1rem; overflow-x: auto; font: 0.82rem/1.6 var(--mono); border-radius: 2px; }
+footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--quiet); font-size: 0.88rem; }
+@media (max-width: 34rem) {
+  .property { grid-template-columns: 2.25rem 1fr; }
+  .facts, .property details dl { grid-template-columns: 1fr; gap: 0; }
+  .facts dd, .property details dd { margin-bottom: 0.5rem; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <span class="mark">EUCLID Registry</span>
+  <nav>
+    <a href="#programs">Programs</a>
+    <a href="#add">Add a program</a>
+    <a href="https://github.com/EuclidProofs/euclid-optproof">Source</a>
+  </nav>
+</header>
+
+<main>
+  <h1>What has been proved about this program?</h1>
+  <p class="lede">Paste a Solana program address. You get the properties that are machine-checked in Lean for the
+    exact bytes on record, and the ones that are still open. An upgrade changes the bytes, so it starts again from zero.</p>
+
+  <form class="lookup" id="lookup">
+    <label for="pid">Program address</label>
+    <input id="pid" name="pid" autocomplete="off" spellcheck="false" placeholder="TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">
+    <button type="submit">Look up</button>
+  </form>
+
+  <div id="result" aria-live="polite"></div>
+
+  <section class="block" id="programs">
+    <h2>Programs on record</h2>
+    <table>
+      <thead><tr><th>Program</th><th>Binary</th><th class="num">Proved</th><th class="num">Open</th><th class="num">Rewrite sites</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section class="block" id="reading">
+    <h2>How to read a record</h2>
+    <ul class="legend">
+      <li class="property" data-status="proved" style="padding:0;border:0"><span class="tomb"></span><span><b>Proved</b>
+        Lean checked it. The record names the module, the number of theorems and the axioms they rely on, so anyone can rebuild it.</span></li>
+      <li class="property" data-status="open" style="padding:0;border:0"><span class="tomb"></span><span><b>Open</b>
+        Stated, not proved. Open properties stay on the record with the reason they are open.</span></li>
+      <li class="property" data-status="external" style="padding:0;border:0"><span class="tomb"></span><span><b>External</b>
+        Proved by someone else and linked. EUCLID has not re-checked it.</span></li>
+    </ul>
+    <p class="lede">A record is about one binary, named by its SHA-256. “Compare with mainnet” downloads the program
+      from a Solana RPC node in your browser and hashes it, so you do not have to take the registry's word for which bytes are deployed.</p>
+  </section>
+
+  <section class="block" id="add">
+    <h2>Add a program</h2>
+    <p class="lede">The registry is a folder of JSON files in an open repository. To put a program on record, scan its
+      binary and open a pull request. Properties are added to the record as their Lean proofs land.</p>
+<pre>git clone https://github.com/EuclidProofs/euclid-optproof &amp;&amp; cd euclid-optproof
+solana program dump &lt;PROGRAM_ADDRESS&gt; program.so
+python3 -m optproof.cli registry add program.so --program-id &lt;PROGRAM_ADDRESS&gt; --name "My program"
+python3 -m optproof.cli registry build</pre>
+  </section>
+</main>
+
+<footer>
+  Open source. Records and proofs live in
+  <a href="https://github.com/EuclidProofs/euclid-optproof/tree/main/registry">registry/</a>.
+  A proved property is a statement about bytes; it is not a claim that a program is safe to use.
+</footer>
+
+<script id="registry-data" type="application/json">/*__REGISTRY_DATA__*/</script>
+<script>
+(function () {
+  "use strict";
+  var data = JSON.parse(document.getElementById("registry-data").textContent);
+  var records = data.records;
+  var RPC = new URLSearchParams(location.search).get("rpc") || "https://api.mainnet-beta.solana.com";
+  var UPGRADEABLE = "BPFLoaderUpgradeab1e11111111111111111111111";
+  var LABEL = { proved: "Proved in Lean", open: "Open", external: "External, not re-checked" };
+
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") el.textContent = attrs[k]; else if (k === "on") el.addEventListener(attrs[k][0], attrs[k][1]);
+      else el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) el.append(c); });
+    return el;
+  }
+  function short(s, n) { return s.slice(0, n) + "…" + s.slice(-6); }
+  function count(rec, status) { return rec.properties.filter(function (p) { return p.status === status; }).length; }
+  function pair(dl, k, v) { if (v !== undefined && v !== null && v !== "") dl.append(h("dt", { text: k }), typeof v === "string" ? h("dd", { text: v }) : h("dd", {}, [v])); }
+
+  // ---- live comparison with the deployed program (runs in the visitor's browser)
+  var B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  function b58(bytes) {
+    var n = 0n, out = "";
+    bytes.forEach(function (b) { n = n * 256n + BigInt(b); });
+    while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; }
+    for (var i = 0; i < bytes.length && bytes[i] === 0; i++) out = "1" + out;
+    return out;
+  }
+  async function account(addr) {
+    var res = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [addr, { encoding: "base64" }] }) });
+    if (!res.ok) throw new Error("the RPC node answered " + res.status);
+    var body = await res.json();
+    if (body.error) throw new Error(body.error.message || "RPC error");
+    if (!body.result.value) throw new Error("no account at this address");
+    var bin = atob(body.result.value.data[0]), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { owner: body.result.value.owner, data: bytes };
+  }
+  async function deployedSha(pid) {
+    var acc = await account(pid), elf = acc.data;
+    if (acc.owner === UPGRADEABLE) elf = (await account(b58(acc.data.slice(4, 36)))).data.slice(45);
+    if (!(elf[0] === 0x7f && elf[1] === 0x45 && elf[2] === 0x4c && elf[3] === 0x46)) throw new Error("the account does not hold a program binary");
+    var v = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);   // drop loader padding after the section table
+    var end = Number(v.getBigUint64(0x28, true)) + v.getUint16(0x3a, true) * v.getUint16(0x3c, true);
+    if (end > 0 && end <= elf.length) elf = elf.slice(0, end);
+    var digest = new Uint8Array(await crypto.subtle.digest("SHA-256", elf));
+    return Array.from(digest, function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+  function liveCheck(pid, shas) {
+    var out = h("span", { class: "result", text: "Not compared yet." });
+    var btn = h("button", { type: "button", class: "plain", text: "Compare with mainnet", on: ["click", async function () {
+      btn.disabled = true; out.className = "result"; out.textContent = "Downloading the deployed program…";
+      try {
+        var sha = await deployedSha(pid);
+        if (shas.indexOf(sha) >= 0) { out.className = "result ok"; out.textContent = "Match. The deployed program is the binary on record (" + short(sha, 10) + ")."; }
+        else { out.className = "result differs"; out.textContent = shas.length
+          ? "Different. Mainnet runs " + short(sha, 10) + ", which has no record. Nothing here applies to it."
+          : "Mainnet runs " + short(sha, 10) + ". It has no record."; }
+      } catch (e) {
+        out.className = "result failed";
+        out.textContent = "Could not compare: " + e.message + ". Public RPC nodes often refuse browsers; add ?rpc=<your RPC URL> to this page's address and try again.";
+      }
+      btn.disabled = false;
+    }] });
+    return h("div", { class: "live" }, [btn, out]);
+  }
+
+  // ---- rendering
+  function property(p) {
+    var body = h("div", {}, [
+      h("div", { class: "status", text: LABEL[p.status] + (p.issuer ? ", " + p.issuer : "") }),
+      h("h3", { text: p.title }),
+      h("p", { class: "statement", text: p.statement })
+    ]);
+    if (p.blocked_on) body.append(h("p", { class: "note", text: "Why it is open: " + p.blocked_on }));
+    if (p.limits) body.append(h("p", { class: "note", text: "Limits: " + p.limits }));
+    if (p.url) body.append(h("p", { class: "note" }, [h("a", { href: p.url, text: "Read the proof at its source" })]));
+    if (p.lean) {
+      var dl = h("dl");
+      pair(dl, "Lean module", h("code", { text: p.lean.module }));
+      pair(dl, "Theorems", String(p.lean.theorems));
+      pair(dl, "Axioms relied on", (p.lean.axioms || []).join(", "));
+      pair(dl, "Semantics", p.lean.semantics);
+      pair(dl, "Toolchain", p.lean.toolchain);
+      if (p.relates_to && p.relates_to.patched_binary_sha256) pair(dl, "Patched binary", h("span", { class: "hash", text: p.relates_to.patched_binary_sha256 }));
+      pair(dl, "Rebuild", h("code", { text: "cd lean_project && lake build " + p.lean.module }));
+      body.append(h("details", {}, [h("summary", { text: "How it was checked" }), dl]));
+    }
+    return h("li", { class: "property", "data-status": p.status }, [h("span", { class: "tomb", "aria-hidden": "true" }), body]);
+  }
+  function record(rec) {
+    var dl = h("dl", { class: "facts" });
+    pair(dl, "Address", h("span", { class: "hash", text: rec.program.id }));
+    pair(dl, "Binary SHA-256", h("span", { class: "hash", text: rec.binary.sha256 }));
+    pair(dl, "Size", rec.binary.bytes.toLocaleString("en-US") + " bytes" + (rec.binary.decoded_instrs ? ", " + rec.binary.decoded_instrs.toLocaleString("en-US") + " instructions" : ""));
+    pair(dl, "Obtained from", rec.binary.source);
+    pair(dl, "Same as mainnet?", rec.binary.matches_mainnet);
+    if (rec.scan && rec.scan.rewrite_sites !== undefined) {
+      var kinds = Object.keys(rec.scan.rewrite_sites_by_kind).map(function (k) { return rec.scan.rewrite_sites_by_kind[k] + " " + k; }).join(", ");
+      pair(dl, "Rewrite sites", rec.scan.rewrite_sites + " places where an in-place rewrite would save one compute unit" + (kinds ? " (" + kinds + ")" : ""));
+    } else if (rec.scan && rec.scan.error) pair(dl, "Scan", "Could not be scanned: " + rec.scan.error);
+    var box = h("article", { class: "record" }, [h("h2", { text: rec.program.name }), dl]);
+    if (rec.properties.length) box.append(h("ul", { class: "properties" }, rec.properties.map(property)));
+    else box.append(h("p", { class: "note", style: "color:var(--quiet);margin:1.25rem 0 1rem", text: "No properties have been stated for this binary yet. It is on record so that proofs can be attached to it." }));
+    return box;
+  }
+  function show(pid, push) {
+    var target = document.getElementById("result");
+    var hits = records.filter(function (r) { return r.program.id === pid; });
+    target.replaceChildren();
+    if (!pid) return;
+    target.append(liveCheck(pid, hits.map(function (r) { return r.binary.sha256; })));
+    if (hits.length) hits.forEach(function (r) { target.append(record(r)); });
+    else target.append(h("div", { class: "empty" }, [
+      h("h2", { text: "No record for this address" }),
+      h("p", { text: "Nothing has been proved here about " + pid + ". That is the normal state of almost every program today; it means unverified, not unsafe." }),
+      h("p", {}, [h("a", { href: "#add", text: "Put this program on record" })])
+    ]));
+    if (push) history.replaceState(null, "", "?program=" + encodeURIComponent(pid) + location.hash);
+  }
+
+  var rows = document.getElementById("rows");
+  records.forEach(function (r) {
+    rows.append(h("tr", {}, [
+      h("td", {}, [h("button", { type: "button", text: r.program.name, on: ["click", function () { input.value = r.program.id; show(r.program.id, true); input.scrollIntoView({ behavior: "smooth", block: "start" }); }] })]),
+      h("td", {}, [h("span", { class: "hash", text: short(r.binary.sha256, 12) })]),
+      h("td", { class: "num", text: String(count(r, "proved")) }),
+      h("td", { class: "num", text: String(count(r, "open")) }),
+      h("td", { class: "num", text: r.scan && r.scan.rewrite_sites !== undefined ? String(r.scan.rewrite_sites) : "–" })
+    ]));
+  });
+
+  var input = document.getElementById("pid");
+  document.getElementById("lookup").addEventListener("submit", function (e) { e.preventDefault(); show(input.value.trim(), true); });
+  var asked = new URLSearchParams(location.search).get("program");
+  var first = asked || (records.filter(function (r) { return count(r, "proved") > 0; })[0] || records[0] || { program: {} }).program.id;
+  if (first) { input.value = first; show(first, false); }
+})();
+</script>
+</body>
+</html>

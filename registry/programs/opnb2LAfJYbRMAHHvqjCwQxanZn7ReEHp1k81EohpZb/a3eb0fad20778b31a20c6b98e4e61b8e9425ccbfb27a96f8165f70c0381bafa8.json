@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "opnb2LAfJYbRMAHHvqjCwQxanZn7ReEHp1k81EohpZb",
+    "name": "OpenBook v2",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "a3eb0fad20778b31a20c6b98e4e61b8e9425ccbfb27a96f8165f70c0381bafa8",
+    "bytes": 1035960,
+    "sbpf_version": 0,
+    "text_words": 115120,
+    "decoded_instrs": 111702,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 250859864,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 623,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 515,
+      "jump_thread": 10,
+      "zext_mov32": 98
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 5
+    }
+  },
+  "properties": []
+}

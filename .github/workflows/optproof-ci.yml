@@ -85,7 +85,7 @@ jobs:
       - name: Run Adversarial Formal-Methods & Soundness QA Suite
         shell: bash
         run: |
-          pytest -v tests/test_optproof.py tests/test_realpatch.py
+          python3 -m optproof.cli registry verify && pytest -v tests/test_optproof.py tests/test_realpatch.py tests/test_registry.py
 
       - name: Upload Verification Reports & Chart Artifacts
         if: always()

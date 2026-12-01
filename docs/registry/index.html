@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EUCLID Registry</title>
+<meta name="description" content="Machine-checked properties of deployed Solana programs, tied to the exact bytes on chain.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;500&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #eef2f5; --sheet: #fbfcfd; --ink: #0f1b2d; --quiet: #51607a; --rule: #c5ced8;
+  --proved: #0a6b4d; --open: #a8620a; --external: #4a4f8f; --bad: #a3262a; --link: #2b3fd6;
+  --serif: "STIX Two Text", "Cambria", Georgia, serif;
+  --sans: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); color: var(--ink); font: 17px/1.5 var(--sans); }
+body { margin: 0 auto; max-width: 60rem; padding: 2.5rem 1.25rem 5rem; }
+a { color: var(--link); text-underline-offset: 0.15em; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+code, .hash { font-family: var(--mono); font-size: 0.82em; overflow-wrap: anywhere; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.15; margin: 0; }
+
+.masthead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; }
+.masthead .mark { font-family: var(--serif); font-size: 1.25rem; font-weight: 600; letter-spacing: 0.01em; }
+.masthead nav { display: flex; gap: 1.25rem; font-size: 0.9rem; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.4rem); margin-top: 3rem; max-width: 18ch; letter-spacing: -0.01em; }
+.lede { color: var(--quiet); max-width: 38rem; margin: 1rem 0 0; }
+
+.lookup { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lookup label { flex-basis: 100%; font-weight: 700; font-size: 0.9rem; }
+.lookup input { flex: 1 1 18rem; min-width: 0; font: 400 0.95rem var(--mono); padding: 0.75rem 0.85rem; color: var(--ink);
+  background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 2px; }
+button { font: 700 0.95rem var(--sans); padding: 0.75rem 1.1rem; border-radius: 2px; cursor: pointer;
+  background: var(--ink); color: var(--sheet); border: 1.5px solid var(--ink); }
+button.plain { background: transparent; color: var(--ink); }
+button[disabled] { opacity: 0.55; cursor: progress; }
+
+.record { margin-top: 2rem; background: var(--sheet); border: 1px solid var(--rule); border-top: 4px solid var(--ink); padding: 1.5rem 1.5rem 0.5rem; }
+.record h2 { font-size: 1.6rem; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1.25rem; margin: 1rem 0 0; font-size: 0.92rem; }
+.facts dt { color: var(--quiet); }
+.facts dd { margin: 0; }
+.live { margin: 1.1rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; font-size: 0.92rem; }
+.live .result { flex: 1 1 16rem; }
+.live .ok { color: var(--proved); font-weight: 700; }
+.live .differs, .live .failed { color: var(--bad); font-weight: 700; }
+
+/* The signature element: each property is set like a theorem, closed by a tombstone when proved. */
+.properties { list-style: none; margin: 1.75rem -1.5rem 0; padding: 0; }
+.property { display: grid; grid-template-columns: 3.25rem 1fr; padding: 1.35rem 1.5rem 1.35rem 0; border-top: 1px solid var(--rule); }
+.tomb { justify-self: center; margin-top: 0.3rem; width: 1.05rem; height: 1.05rem; border: 2px solid var(--c); }
+.property[data-status="proved"] { --c: var(--proved); }
+.property[data-status="proved"] .tomb { background: var(--c); }
+.property[data-status="open"] { --c: var(--open); }
+.property[data-status="open"] .tomb { border-style: dashed; }
+.property[data-status="external"] { --c: var(--external); }
+.property[data-status="external"] .tomb { background: linear-gradient(135deg, var(--c) 50%, transparent 50%); }
+.property .status { color: var(--c); font-weight: 700; font-size: 0.88rem; }
+.property h3 { font-size: 1.2rem; margin-top: 0.15rem; }
+.property .statement { font-family: var(--serif); font-size: 1.08rem; line-height: 1.6; margin: 0.5rem 0 0; max-width: 40rem; }
+.property .note { color: var(--quiet); font-size: 0.9rem; margin: 0.6rem 0 0; max-width: 40rem; }
+.property details { margin-top: 0.7rem; font-size: 0.88rem; }
+.property summary { cursor: pointer; color: var(--link); width: max-content; }
+.property details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.6rem 0 0; }
+.property details dt { color: var(--quiet); }
+.property details dd { margin: 0; }
+
+.empty { margin-top: 2rem; background: var(--sheet); border: 1px dashed var(--quiet); padding: 1.5rem; }
+.empty h2 { font-size: 1.4rem; }
+.empty p { max-width: 40rem; }
+
+section.block { margin-top: 4rem; }
+section.block > h2 { font-size: 1.7rem; }
+table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.92rem; }
+th { text-align: left; font-weight: 700; color: var(--quiet); border-bottom: 1.5px solid var(--ink); padding: 0.4rem 0.75rem 0.4rem 0; }
+td { border-bottom: 1px solid var(--rule); padding: 0.6rem 0.75rem 0.6rem 0; vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td button { all: unset; cursor: pointer; color: var(--link); text-decoration: underline; text-underline-offset: 0.15em; font-weight: 700; }
+td button:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.25rem 2rem; margin-top: 1.25rem; padding: 0; list-style: none; }
+.legend li { display: grid; grid-template-columns: 1.6rem 1fr; }
+.legend .tomb { margin-top: 0.3rem; justify-self: start; }
+.legend b { display: block; }
+pre { background: var(--ink); color: #e6ecf3; padding: 1rem 1.1rem; overflow-x: auto; font: 0.82rem/1.6 var(--mono); border-radius: 2px; }
+footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--quiet); font-size: 0.88rem; }
+@media (max-width: 34rem) {
+  .property { grid-template-columns: 2.25rem 1fr; }
+  .facts, .property details dl { grid-template-columns: 1fr; gap: 0; }
+  .facts dd, .property details dd { margin-bottom: 0.5rem; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <span class="mark">EUCLID Registry</span>
+  <nav>
+    <a href="#programs">Programs</a>
+    <a href="#add">Add a program</a>
+    <a href="https://github.com/EuclidProofs/euclid-optproof">Source</a>
+  </nav>
+</header>
+
+<main>
+  <h1>What has been proved about this program?</h1>
+  <p class="lede">Paste a Solana program address. You get the properties that are machine-checked in Lean for the
+    exact bytes on record, and the ones that are still open. An upgrade changes the bytes, so it starts again from zero.</p>
+
+  <form class="lookup" id="lookup">
+    <label for="pid">Program address</label>
+    <input id="pid" name="pid" autocomplete="off" spellcheck="false" placeholder="TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">
+    <button type="submit">Look up</button>
+  </form>
+
+  <div id="result" aria-live="polite"></div>
+
+  <section class="block" id="programs">
+    <h2>Programs on record</h2>
+    <table>
+      <thead><tr><th>Program</th><th>Binary</th><th class="num">Proved</th><th class="num">Open</th><th class="num">Rewrite sites</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section class="block" id="reading">
+    <h2>How to read a record</h2>
+    <ul class="legend">
+      <li class="property" data-status="proved" style="padding:0;border:0"><span class="tomb"></span><span><b>Proved</b>
+        Lean checked it. The record names the module, the number of theorems and the axioms they rely on, so anyone can rebuild it.</span></li>
+      <li class="property" data-status="open" style="padding:0;border:0"><span class="tomb"></span><span><b>Open</b>
+        Stated, not proved. Open properties stay on the record with the reason they are open.</span></li>
+      <li class="property" data-status="external" style="padding:0;border:0"><span class="tomb"></span><span><b>External</b>
+        Proved by someone else and linked. EUCLID has not re-checked it.</span></li>
+    </ul>
+    <p class="lede">A record is about one binary, named by its SHA-256. “Compare with mainnet” downloads the program
+      from a Solana RPC node in your browser and hashes it, so you do not have to take the registry's word for which bytes are deployed.</p>
+  </section>
+
+  <section class="block" id="add">
+    <h2>Add a program</h2>
+    <p class="lede">The registry is a folder of JSON files in an open repository. To put a program on record, scan its
+      binary and open a pull request. Properties are added to the record as their Lean proofs land.</p>
+<pre>git clone https://github.com/EuclidProofs/euclid-optproof &amp;&amp; cd euclid-optproof
+solana program dump &lt;PROGRAM_ADDRESS&gt; program.so
+python3 -m optproof.cli registry add program.so --program-id &lt;PROGRAM_ADDRESS&gt; --name "My program"
+python3 -m optproof.cli registry build</pre>
+  </section>
+</main>
+
+<footer>
+  Open source. Records and proofs live in
+  <a href="https://github.com/EuclidProofs/euclid-optproof/tree/main/registry">registry/</a>.
+  A proved property is a statement about bytes; it is not a claim that a program is safe to use.
+</footer>
+
+<script id="registry-data" type="application/json">{
+ "records": [
+  {
+   "binary": {
+    "bytes": 105032,
+    "decoded_instrs": 11219,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "6804554e69fd3a58caa191dc4a58f4c67223d30ca28ab8987f39fc18d2f7374d",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 11507
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "name": "Associated Token Account"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 70,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 52,
+     "jump_thread": 12,
+     "zext_mov32": 6
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 2
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 193728,
+    "decoded_instrs": 18748,
+    "last_deploy_slot": 429731225,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "a1e3e0edce6f3ef14bf9e0f8fc1501e88c5f8bb991100b2bf3f181d28fbb5177",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 19819
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH",
+    "name": "Drift v2"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 126,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 94,
+     "zext_mov32": 32
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 4
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 2154136,
+    "decoded_instrs": 247569,
+    "last_deploy_slot": 475802870,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "16172e5d56e1c167ee305bbda618690ba7c35792590d2634de6b35e57d9386ab",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 254078
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    "name": "Jupiter Aggregator v6"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 1813,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 1260,
+     "jump_thread": 15,
+     "zext_mov32": 538
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 38
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 2549112,
+    "decoded_instrs": 266872,
+    "last_deploy_slot": 472935074,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "ec7fc02cc3139e073e24da5faa7f7638081f2b73734d08078d07361aee7fd102",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 277465
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+    "name": "Kamino Lend"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 893,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 665,
+     "jump_thread": 59,
+     "zext_mov32": 169
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 4
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 3868320,
+    "decoded_instrs": 420844,
+    "last_deploy_slot": 465361726,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "1c4c84aecab95f48db04577f345b76bdfb9712a15f2466a5b183aaf08eecb1ed",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 435559
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA",
+    "name": "marginfi v2"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 1472,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 1322,
+     "jump_thread": 27,
+     "zext_mov32": 123
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 9
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 1254152,
+    "decoded_instrs": 135365,
+    "last_deploy_slot": 433290841,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "bc5e696c2a8f08eae31b8601478dfcc270dac90acf632f90d8b838bba29fd168",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 139999
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
+    "name": "Marinade"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 638,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 567,
+     "jump_thread": 18,
+     "zext_mov32": 53
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 8
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 707448,
+    "decoded_instrs": 76037,
+    "last_deploy_slot": 380725176,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "99ee61a5159e15a359b01298b52c9f9f912eb19e47bdfe83987c16de52a4b1ff",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 78505
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+    "name": "Metaplex Token Metadata"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 945,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 875,
+     "jump_thread": 20,
+     "zext_mov32": 50
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 4
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 2198032,
+    "decoded_instrs": 238640,
+    "last_deploy_slot": 423977638,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 251660
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
+    "name": "Meteora DLMM"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 922,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 804,
+     "jump_thread": 38,
+     "zext_mov32": 80
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 9
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 1035960,
+    "decoded_instrs": 111702,
+    "last_deploy_slot": 250859864,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "a3eb0fad20778b31a20c6b98e4e61b8e9425ccbfb27a96f8165f70c0381bafa8",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 115120
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "opnb2LAfJYbRMAHHvqjCwQxanZn7ReEHp1k81EohpZb",
+    "name": "OpenBook v2"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 623,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 515,
+     "jump_thread": 10,
+     "zext_mov32": 98
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 5
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 1495896,
+    "decoded_instrs": 168395,
+    "last_deploy_slot": 457152296,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "94da79f11a6c57646c7483cbee37dbb135d91dbe4c2a6200e3ef24f4ca776273",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 173943
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+    "name": "Orca Whirlpools"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 693,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 613,
+     "jump_thread": 19,
+     "zext_mov32": 61
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 4
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 1344472,
+    "decoded_instrs": 144233,
+    "last_deploy_slot": 231433470,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "6241abb8524488e6dfc5d368f00e26d294745d319d4e3dd34ca8a8b20579db0d",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 148777
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY",
+    "name": "Phoenix"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 1294,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 462,
+     "jump_thread": 86,
+     "zext_mov32": 746
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 83
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 1271752,
+    "decoded_instrs": 139496,
+    "last_deploy_slot": 471854493,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "1e34f8394915a9ae66d000d10bda7388fc9a6199457517f388d4915ac579670a",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 145038
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+    "name": "Pump AMM"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 557,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 503,
+     "jump_thread": 23,
+     "zext_mov32": 31
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 3
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 1955512,
+    "decoded_instrs": 217686,
+    "last_deploy_slot": 474715515,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "0d3baab02d7549b747b3901281d0d33042dd3a0f0478ca08047a935dec8c4edc",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 225645
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+    "name": "Pump.fun"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 740,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 645,
+     "jump_thread": 49,
+     "zext_mov32": 46
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 2
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 308616,
+    "decoded_instrs": 32557,
+    "last_deploy_slot": 445763204,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "3849aece6fee86df0090d2824396f29220b5948da34d2ab5c7167655684a6467",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 33778
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    "name": "Raydium AMM v4"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 123,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 86,
+     "jump_thread": 3,
+     "zext_mov32": 34
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 3
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 1498416,
+    "decoded_instrs": 165264,
+    "last_deploy_slot": 459932378,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "5409ba8fb81f957149f1a3d203140ce65d62acf45695ffe0ac9bfaf7f6d95cc2",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 173654
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+    "name": "Raydium CLMM"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 656,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 567,
+     "jump_thread": 14,
+     "zext_mov32": 75
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 7
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 749848,
+    "decoded_instrs": 80568,
+    "last_deploy_slot": 463522946,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 84997
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
+    "name": "Raydium CPMM"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 341,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 299,
+     "jump_thread": 6,
+     "zext_mov32": 36
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 5
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 74800,
+    "decoded_instrs": 7024,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "f520eaf096361abbb9639ea4dc3e5388a87b9330e121f476607b87c46ef67954",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 7233
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+    "name": "SPL Memo"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 43,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 33,
+     "jump_thread": 4,
+     "zext_mov32": 6
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 1
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 108600,
+    "decoded_instrs": 12061,
+    "last_deploy_slot": 419472000,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01; byte-identical to anza-xyz/agave program-binaries/src/programs/spl_p_token-1.0.0.so as pinned by lean-svm b74f415",
+    "text_words": 12826
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "name": "SPL Token (p-token 1.0.0)"
+   },
+   "properties": [
+    {
+     "evidence": [
+      "reports/realpatch/lean_audit.json",
+      "reports/realpatch/differential_100k.json"
+     ],
+     "id": "euclid-patch-sites",
+     "issuer": "EUCLID",
+     "lean": {
+      "axioms": [
+       "propext",
+       "Classical.choice",
+       "Quot.sound"
+      ],
+      "binds_sha256": [
+       "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697",
+       "934c864a9bcf886d8672162e91510471f10a041bdb221910d10df26f43da5a80"
+      ],
+      "module": "EuclidOptProof.RealPatch.PToken",
+      "path": "lean_project/EuclidOptProof/RealPatch/PToken.lean",
+      "semantics": "asymmetric-research/lean-svm b74f415",
+      "theorems": 160,
+      "toolchain": "leanprover/lean4-nightly:nightly-2026-11-17"
+     },
+     "limits": "Local to each site. Says nothing about what the token program does with funds.",
+     "relates_to": {
+      "patched_binary_sha256": "934c864a9bcf886d8672162e91510471f10a041bdb221910d10df26f43da5a80"
+     },
+     "statement": "At each of the 160 places where the EUCLID-patched binary differs from this one, the patched code reaches exactly the same machine state (all registers, memory and call frames) from any starting state, in fewer instructions. For the 107 jump-to-exit rewrites the two exits agree on registers, memory and frames.",
+     "status": "proved",
+     "title": "Each rewrite in the EUCLID patch is locally equivalent"
+    },
+    {
+     "blocked_on": "Composing the 160 site theorems needs a Lean proof that holds for every syscall handler that uses the compute meter only to charge it. Tested on 100,000 randomized instructions in Agave's runtime with no difference found; not yet proved.",
+     "id": "euclid-patch-whole-program",
+     "issuer": "EUCLID",
+     "statement": "Whenever this binary finishes an instruction, the EUCLID-patched binary finishes it with the same result, the same account data and at least as many compute units left.",
+     "status": "open",
+     "title": "The patched binary behaves like this one on every run"
+    },
+    {
+     "id": "lean-svm-funds",
+     "issuer": "Asymmetric Research (lean-svm)",
+     "limits": "Third-party work, linked for reference. EUCLID has not re-checked it.",
+     "statement": "Lean theorems about the authority checks and exact balance changes of Transfer, TransferChecked, MintTo, MintToChecked, Burn and BurnChecked, stated against this binary. The project's own manifest marks the proof as not a full no-loss proof.",
+     "status": "external",
+     "title": "Funds effects of six token instructions",
+     "url": "https://github.com/asymmetric-research/lean-svm/tree/main/examples/p-token"
+    }
+   ],
+   "scan": {
+    "rewrite_sites": 160,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 107,
+     "jump_thread": 48,
+     "zext_mov32": 5
+    },
+    "skipped": {},
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 980176,
+    "decoded_instrs": 106170,
+    "last_deploy_slot": 302582236,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "ae9587376b1d5febf83f558b87ed876cdd4bdcc9ad877f257992287fb09d0b11",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 110107
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+    "name": "Squads v4"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 497,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 403,
+     "jump_thread": 18,
+     "zext_mov32": 76
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 4
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  },
+  {
+   "binary": {
+    "bytes": 611056,
+    "decoded_instrs": 64164,
+    "last_deploy_slot": 460497271,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sbpf_version": 0,
+    "sha256": "3dde54d202caa2d10514fd58a154df5f26f07643f9f5fd0402ff08084f0cb954",
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "text_words": 66455
+   },
+   "program": {
+    "cluster": "mainnet-beta",
+    "id": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    "name": "Token-2022"
+   },
+   "properties": [],
+   "scan": {
+    "rewrite_sites": 334,
+    "rewrite_sites_by_kind": {
+     "ja_exit": 184,
+     "jump_thread": 40,
+     "zext_mov32": 110
+    },
+    "skipped": {
+     "zext_mov32: middle word is an entry point": 12
+    },
+    "tool": "optproof.realpatch"
+   },
+   "schema": "euclid-registry/v0"
+  }
+ ],
+ "schema": "euclid-registry/v0"
+}</script>
+<script>
+(function () {
+  "use strict";
+  var data = JSON.parse(document.getElementById("registry-data").textContent);
+  var records = data.records;
+  var RPC = new URLSearchParams(location.search).get("rpc") || "https://api.mainnet-beta.solana.com";
+  var UPGRADEABLE = "BPFLoaderUpgradeab1e11111111111111111111111";
+  var LABEL = { proved: "Proved in Lean", open: "Open", external: "External, not re-checked" };
+
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") el.textContent = attrs[k]; else if (k === "on") el.addEventListener(attrs[k][0], attrs[k][1]);
+      else el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) el.append(c); });
+    return el;
+  }
+  function short(s, n) { return s.slice(0, n) + "…" + s.slice(-6); }
+  function count(rec, status) { return rec.properties.filter(function (p) { return p.status === status; }).length; }
+  function pair(dl, k, v) { if (v !== undefined && v !== null && v !== "") dl.append(h("dt", { text: k }), typeof v === "string" ? h("dd", { text: v }) : h("dd", {}, [v])); }
+
+  // ---- live comparison with the deployed program (runs in the visitor's browser)
+  var B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  function b58(bytes) {
+    var n = 0n, out = "";
+    bytes.forEach(function (b) { n = n * 256n + BigInt(b); });
+    while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; }
+    for (var i = 0; i < bytes.length && bytes[i] === 0; i++) out = "1" + out;
+    return out;
+  }
+  async function account(addr) {
+    var res = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [addr, { encoding: "base64" }] }) });
+    if (!res.ok) throw new Error("the RPC node answered " + res.status);
+    var body = await res.json();
+    if (body.error) throw new Error(body.error.message || "RPC error");
+    if (!body.result.value) throw new Error("no account at this address");
+    var bin = atob(body.result.value.data[0]), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { owner: body.result.value.owner, data: bytes };
+  }
+  async function deployedSha(pid) {
+    var acc = await account(pid), elf = acc.data;
+    if (acc.owner === UPGRADEABLE) elf = (await account(b58(acc.data.slice(4, 36)))).data.slice(45);
+    if (!(elf[0] === 0x7f && elf[1] === 0x45 && elf[2] === 0x4c && elf[3] === 0x46)) throw new Error("the account does not hold a program binary");
+    var v = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);   // drop loader padding after the section table
+    var end = Number(v.getBigUint64(0x28, true)) + v.getUint16(0x3a, true) * v.getUint16(0x3c, true);
+    if (end > 0 && end <= elf.length) elf = elf.slice(0, end);
+    var digest = new Uint8Array(await crypto.subtle.digest("SHA-256", elf));
+    return Array.from(digest, function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+  function liveCheck(pid, shas) {
+    var out = h("span", { class: "result", text: "Not compared yet." });
+    var btn = h("button", { type: "button", class: "plain", text: "Compare with mainnet", on: ["click", async function () {
+      btn.disabled = true; out.className = "result"; out.textContent = "Downloading the deployed program…";
+      try {
+        var sha = await deployedSha(pid);
+        if (shas.indexOf(sha) >= 0) { out.className = "result ok"; out.textContent = "Match. The deployed program is the binary on record (" + short(sha, 10) + ")."; }
+        else { out.className = "result differs"; out.textContent = shas.length
+          ? "Different. Mainnet runs " + short(sha, 10) + ", which has no record. Nothing here applies to it."
+          : "Mainnet runs " + short(sha, 10) + ". It has no record."; }
+      } catch (e) {
+        out.className = "result failed";
+        out.textContent = "Could not compare: " + e.message + ". Public RPC nodes often refuse browsers; add ?rpc=<your RPC URL> to this page's address and try again.";
+      }
+      btn.disabled = false;
+    }] });
+    return h("div", { class: "live" }, [btn, out]);
+  }
+
+  // ---- rendering
+  function property(p) {
+    var body = h("div", {}, [
+      h("div", { class: "status", text: LABEL[p.status] + (p.issuer ? ", " + p.issuer : "") }),
+      h("h3", { text: p.title }),
+      h("p", { class: "statement", text: p.statement })
+    ]);
+    if (p.blocked_on) body.append(h("p", { class: "note", text: "Why it is open: " + p.blocked_on }));
+    if (p.limits) body.append(h("p", { class: "note", text: "Limits: " + p.limits }));
+    if (p.url) body.append(h("p", { class: "note" }, [h("a", { href: p.url, text: "Read the proof at its source" })]));
+    if (p.lean) {
+      var dl = h("dl");
+      pair(dl, "Lean module", h("code", { text: p.lean.module }));
+      pair(dl, "Theorems", String(p.lean.theorems));
+      pair(dl, "Axioms relied on", (p.lean.axioms || []).join(", "));
+      pair(dl, "Semantics", p.lean.semantics);
+      pair(dl, "Toolchain", p.lean.toolchain);
+      if (p.relates_to && p.relates_to.patched_binary_sha256) pair(dl, "Patched binary", h("span", { class: "hash", text: p.relates_to.patched_binary_sha256 }));
+      pair(dl, "Rebuild", h("code", { text: "cd lean_project && lake build " + p.lean.module }));
+      body.append(h("details", {}, [h("summary", { text: "How it was checked" }), dl]));
+    }
+    return h("li", { class: "property", "data-status": p.status }, [h("span", { class: "tomb", "aria-hidden": "true" }), body]);
+  }
+  function record(rec) {
+    var dl = h("dl", { class: "facts" });
+    pair(dl, "Address", h("span", { class: "hash", text: rec.program.id }));
+    pair(dl, "Binary SHA-256", h("span", { class: "hash", text: rec.binary.sha256 }));
+    pair(dl, "Size", rec.binary.bytes.toLocaleString("en-US") + " bytes" + (rec.binary.decoded_instrs ? ", " + rec.binary.decoded_instrs.toLocaleString("en-US") + " instructions" : ""));
+    pair(dl, "Obtained from", rec.binary.source);
+    pair(dl, "Same as mainnet?", rec.binary.matches_mainnet);
+    if (rec.scan && rec.scan.rewrite_sites !== undefined) {
+      var kinds = Object.keys(rec.scan.rewrite_sites_by_kind).map(function (k) { return rec.scan.rewrite_sites_by_kind[k] + " " + k; }).join(", ");
+      pair(dl, "Rewrite sites", rec.scan.rewrite_sites + " places where an in-place rewrite would save one compute unit" + (kinds ? " (" + kinds + ")" : ""));
+    } else if (rec.scan && rec.scan.error) pair(dl, "Scan", "Could not be scanned: " + rec.scan.error);
+    var box = h("article", { class: "record" }, [h("h2", { text: rec.program.name }), dl]);
+    if (rec.properties.length) box.append(h("ul", { class: "properties" }, rec.properties.map(property)));
+    else box.append(h("p", { class: "note", style: "color:var(--quiet);margin:1.25rem 0 1rem", text: "No properties have been stated for this binary yet. It is on record so that proofs can be attached to it." }));
+    return box;
+  }
+  function show(pid, push) {
+    var target = document.getElementById("result");
+    var hits = records.filter(function (r) { return r.program.id === pid; });
+    target.replaceChildren();
+    if (!pid) return;
+    target.append(liveCheck(pid, hits.map(function (r) { return r.binary.sha256; })));
+    if (hits.length) hits.forEach(function (r) { target.append(record(r)); });
+    else target.append(h("div", { class: "empty" }, [
+      h("h2", { text: "No record for this address" }),
+      h("p", { text: "Nothing has been proved here about " + pid + ". That is the normal state of almost every program today; it means unverified, not unsafe." }),
+      h("p", {}, [h("a", { href: "#add", text: "Put this program on record" })])
+    ]));
+    if (push) history.replaceState(null, "", "?program=" + encodeURIComponent(pid) + location.hash);
+  }
+
+  var rows = document.getElementById("rows");
+  records.forEach(function (r) {
+    rows.append(h("tr", {}, [
+      h("td", {}, [h("button", { type: "button", text: r.program.name, on: ["click", function () { input.value = r.program.id; show(r.program.id, true); input.scrollIntoView({ behavior: "smooth", block: "start" }); }] })]),
+      h("td", {}, [h("span", { class: "hash", text: short(r.binary.sha256, 12) })]),
+      h("td", { class: "num", text: String(count(r, "proved")) }),
+      h("td", { class: "num", text: String(count(r, "open")) }),
+      h("td", { class: "num", text: r.scan && r.scan.rewrite_sites !== undefined ? String(r.scan.rewrite_sites) : "–" })
+    ]));
+  });
+
+  var input = document.getElementById("pid");
+  document.getElementById("lookup").addEventListener("submit", function (e) { e.preventDefault(); show(input.value.trim(), true); });
+  var asked = new URLSearchParams(location.search).get("program");
+  var first = asked || (records.filter(function (r) { return count(r, "proved") > 0; })[0] || records[0] || { program: {} }).program.id;
+  if (first) { input.value = first; show(first, false); }
+})();
+</script>
+</body>
+</html>

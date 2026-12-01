@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+    "name": "Orca Whirlpools",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "94da79f11a6c57646c7483cbee37dbb135d91dbe4c2a6200e3ef24f4ca776273",
+    "bytes": 1495896,
+    "sbpf_version": 0,
+    "text_words": 173943,
+    "decoded_instrs": 168395,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 457152296,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 693,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 613,
+      "jump_thread": 19,
+      "zext_mov32": 61
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 4
+    }
+  },
+  "properties": []
+}

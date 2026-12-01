@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA",
+    "name": "marginfi v2",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "1c4c84aecab95f48db04577f345b76bdfb9712a15f2466a5b183aaf08eecb1ed",
+    "bytes": 3868320,
+    "sbpf_version": 0,
+    "text_words": 435559,
+    "decoded_instrs": 420844,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 465361726,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 1472,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 1322,
+      "jump_thread": 27,
+      "zext_mov32": 123
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 9
+    }
+  },
+  "properties": []
+}

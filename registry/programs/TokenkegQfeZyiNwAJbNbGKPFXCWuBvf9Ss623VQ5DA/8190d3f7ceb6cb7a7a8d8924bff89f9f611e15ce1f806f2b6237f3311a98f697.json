@@ -1,0 +1,78 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "name": "SPL Token (p-token 1.0.0)",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01; byte-identical to anza-xyz/agave program-binaries/src/programs/spl_p_token-1.0.0.so as pinned by lean-svm b74f415",
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today.",
+    "sha256": "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697",
+    "bytes": 108600,
+    "sbpf_version": 0,
+    "text_words": 12826,
+    "decoded_instrs": 12061,
+    "last_deploy_slot": 419472000
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 160,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 107,
+      "jump_thread": 48,
+      "zext_mov32": 5
+    },
+    "skipped": {}
+  },
+  "properties": [
+    {
+      "id": "euclid-patch-sites",
+      "title": "Each rewrite in the EUCLID patch is locally equivalent",
+      "status": "proved",
+      "issuer": "EUCLID",
+      "statement": "At each of the 160 places where the EUCLID-patched binary differs from this one, the patched code reaches exactly the same machine state (all registers, memory and call frames) from any starting state, in fewer instructions. For the 107 jump-to-exit rewrites the two exits agree on registers, memory and frames.",
+      "lean": {
+        "path": "lean_project/EuclidOptProof/RealPatch/PToken.lean",
+        "module": "EuclidOptProof.RealPatch.PToken",
+        "theorems": 160,
+        "toolchain": "leanprover/lean4-nightly:nightly-2026-11-17",
+        "semantics": "asymmetric-research/lean-svm b74f415",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ],
+        "binds_sha256": [
+          "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697",
+          "934c864a9bcf886d8672162e91510471f10a041bdb221910d10df26f43da5a80"
+        ]
+      },
+      "relates_to": {
+        "patched_binary_sha256": "934c864a9bcf886d8672162e91510471f10a041bdb221910d10df26f43da5a80"
+      },
+      "evidence": [
+        "reports/realpatch/lean_audit.json",
+        "reports/realpatch/differential_100k.json"
+      ],
+      "limits": "Local to each site. Says nothing about what the token program does with funds."
+    },
+    {
+      "id": "euclid-patch-whole-program",
+      "title": "The patched binary behaves like this one on every run",
+      "status": "open",
+      "issuer": "EUCLID",
+      "statement": "Whenever this binary finishes an instruction, the EUCLID-patched binary finishes it with the same result, the same account data and at least as many compute units left.",
+      "blocked_on": "Composing the 160 site theorems needs a Lean proof that holds for every syscall handler that uses the compute meter only to charge it. Tested on 100,000 randomized instructions in Agave's runtime with no difference found; not yet proved."
+    },
+    {
+      "id": "lean-svm-funds",
+      "title": "Funds effects of six token instructions",
+      "status": "external",
+      "issuer": "Asymmetric Research (lean-svm)",
+      "statement": "Lean theorems about the authority checks and exact balance changes of Transfer, TransferChecked, MintTo, MintToChecked, Burn and BurnChecked, stated against this binary. The project's own manifest marks the proof as not a full no-loss proof.",
+      "url": "https://github.com/asymmetric-research/lean-svm/tree/main/examples/p-token",
+      "limits": "Third-party work, linked for reference. EUCLID has not re-checked it."
+    }
+  ]
+}

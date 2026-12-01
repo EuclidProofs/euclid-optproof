@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
+    "name": "Raydium CPMM",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de",
+    "bytes": 749848,
+    "sbpf_version": 0,
+    "text_words": 84997,
+    "decoded_instrs": 80568,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 463522946,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 341,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 299,
+      "jump_thread": 6,
+      "zext_mov32": 36
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 5
+    }
+  },
+  "properties": []
+}

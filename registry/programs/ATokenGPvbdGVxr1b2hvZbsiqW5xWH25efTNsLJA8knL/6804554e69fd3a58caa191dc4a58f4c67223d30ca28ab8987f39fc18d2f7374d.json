@@ -1,0 +1,30 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "name": "Associated Token Account",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "6804554e69fd3a58caa191dc4a58f4c67223d30ca28ab8987f39fc18d2f7374d",
+    "bytes": 105032,
+    "sbpf_version": 0,
+    "text_words": 11507,
+    "decoded_instrs": 11219,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 70,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 52,
+      "jump_thread": 12,
+      "zext_mov32": 6
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 2
+    }
+  },
+  "properties": []
+}

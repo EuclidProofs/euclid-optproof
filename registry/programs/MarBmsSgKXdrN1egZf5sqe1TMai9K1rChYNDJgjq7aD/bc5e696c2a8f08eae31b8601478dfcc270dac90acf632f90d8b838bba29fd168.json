@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
+    "name": "Marinade",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "bc5e696c2a8f08eae31b8601478dfcc270dac90acf632f90d8b838bba29fd168",
+    "bytes": 1254152,
+    "sbpf_version": 0,
+    "text_words": 139999,
+    "decoded_instrs": 135365,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 433290841,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 638,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 567,
+      "jump_thread": 18,
+      "zext_mov32": 53
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 8
+    }
+  },
+  "properties": []
+}

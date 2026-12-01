@@ -11,3 +11,6 @@ __pycache__/
 # OS
 .DS_Store
 harness/mollusk-diff/target/
+
+# Downloaded mainnet binaries (third-party programs; fetched by scan/dump_programs.py)
+scan/bin/

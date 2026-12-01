@@ -50,6 +50,13 @@ These are honest, small numbers: p-token is already hand-tuned, and its hottest 
 does not hit any rewrite. The point is that the savings are **real, on a deployed binary, and
 machine-checked**, rather than large savings on code written to be optimized.
 
+### EUCLID Registry
+
+[`registry/`](registry/README.md) holds one record per deployed binary, listing the properties that are
+proved, open or externally proved for those exact bytes. The page built from it is at
+[euclidproofs.github.io/euclid-optproof/registry](https://euclidproofs.github.io/euclid-optproof/registry/):
+paste a program address to see its record and compare the bytes on record with mainnet.
+
 ### What is proved, and what is assumed
 
 For every site, `lean_project/EuclidOptProof/RealPatch/PToken.lean` contains a theorem, instantiating a

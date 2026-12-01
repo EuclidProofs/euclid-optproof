@@ -1,0 +1,31 @@
+{
+  "schema": "euclid-registry/v0",
+  "program": {
+    "id": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
+    "name": "Meteora DLMM",
+    "cluster": "mainnet-beta"
+  },
+  "binary": {
+    "sha256": "7a03a1465ca5f2ed1331188adb8feb024d6663b78f00f1f3f5346909946083b5",
+    "bytes": 2198032,
+    "sbpf_version": 0,
+    "text_words": 251660,
+    "decoded_instrs": 238640,
+    "source": "Program account data from https://api.mainnet-beta.solana.com, fetched 2026-12-01",
+    "last_deploy_slot": 423977638,
+    "matches_mainnet": "Yes when fetched on 2026-12-01. Use the live comparison for today."
+  },
+  "scan": {
+    "tool": "optproof.realpatch",
+    "rewrite_sites": 922,
+    "rewrite_sites_by_kind": {
+      "ja_exit": 804,
+      "jump_thread": 38,
+      "zext_mov32": 80
+    },
+    "skipped": {
+      "zext_mov32: middle word is an entry point": 9
+    }
+  },
+  "properties": []
+}
