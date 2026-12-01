@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EUCLID Registry</title>
+<link rel="icon" href="logo.jpg">
 <meta name="description" content="Machine-checked properties of deployed Solana programs, tied to the exact bytes on chain.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,8 +25,9 @@ a { color: var(--link); text-underline-offset: 0.15em; }
 code, .hash { font-family: var(--mono); font-size: 0.82em; overflow-wrap: anywhere; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.15; margin: 0; }
 
-.masthead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; }
-.masthead .mark { font-family: var(--serif); font-size: 1.25rem; font-weight: 600; letter-spacing: 0.01em; }
+.masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 2rem; }
+.masthead .mark { font-family: var(--serif); font-size: 1.25rem; font-weight: 600; letter-spacing: 0.01em; display: inline-flex; align-items: center; gap: 0.6rem; color: var(--ink); text-decoration: none; }
+.masthead .mark img { border-radius: 50%; display: block; }
 .masthead nav { display: flex; gap: 1.25rem; font-size: 0.9rem; }
 h1 { font-size: clamp(2.1rem, 6vw, 3.4rem); margin-top: 3rem; max-width: 18ch; letter-spacing: -0.01em; }
 .lede { color: var(--quiet); max-width: 38rem; margin: 1rem 0 0; }
@@ -96,7 +98,7 @@ footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule);
 </head>
 <body>
 <header class="masthead">
-  <span class="mark">EUCLID Registry</span>
+  <a class="mark" href="./"><img src="logo.jpg" alt="" width="36" height="36">EUCLID Registry</a>
   <nav>
     <a href="#programs">Programs</a>
     <a href="#add">Add a program</a>
