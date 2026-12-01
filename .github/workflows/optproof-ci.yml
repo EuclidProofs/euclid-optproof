@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   verify:
-    name: Lean 4 Kernel Build, 12-Kernel Suite & Adversarial QA
+    name: Lean 4 Kernel Build, 14-Kernel Suite & Adversarial QA
     runs-on: ubuntu-latest
 
     steps:
@@ -60,7 +60,7 @@ jobs:
         run: |
           lake build EuclidOptProof
 
-      - name: Run 12-Kernel Euclid OptProof Formal Verification Suite
+      - name: Run 14-Kernel Euclid OptProof Formal Verification Suite
         shell: bash
         run: |
           python3 -m optproof.cli run-suite
@@ -73,10 +73,19 @@ jobs:
             --out-md /tmp/optproof_ci_summary.md \
             --step-summary "$GITHUB_STEP_SUMMARY"
 
+      - name: Real-binary patch of spl_p_token-1.0.0.so (layout-preserving, certificates bound to ELF words)
+        shell: bash
+        run: |
+          python3 -m optproof.cli realpatch \
+            lean_project/.lake/packages/svm/examples/p-token/spl_p_token-1.0.0.so \
+            --out-dir /tmp/realpatch --lean-module PToken
+          git diff --exit-code lean_project/EuclidOptProof/RealPatch/PToken.lean
+          cmp /tmp/realpatch/spl_p_token-1.0.0_euclid.so reports/realpatch/spl_p_token-1.0.0_euclid.so
+
       - name: Run Adversarial Formal-Methods & Soundness QA Suite
         shell: bash
         run: |
-          pytest -v tests/test_optproof.py
+          pytest -v tests/test_optproof.py tests/test_realpatch.py
 
       - name: Upload Verification Reports & Chart Artifacts
         if: always()

@@ -13,3 +13,5 @@ import EuclidOptProof.Verified.ClobOrderSlotUpdate
 import EuclidOptProof.Verified.SplBalanceSplitTransfer
 import EuclidOptProof.Verified.RustcU32ZextFlagPack
 import EuclidOptProof.Verified.PtokenTransferDebitCredit
+import EuclidOptProof.RealPatch.Basic
+import EuclidOptProof.RealPatch.PToken

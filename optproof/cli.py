@@ -516,6 +516,14 @@ def cmd_optimize_elf(args: argparse.Namespace) -> int:
 
     extract_desc = f"ELF64 binary `{elf_path.name}`"
     ref_elf_copy: Optional[Path] = elf_path
+    if args.symbol or args.pc_range:
+        print(
+            "WARNING: the certificate compares r0 and memory at `exit` of the extracted code as a "
+            "standalone program. It is NOT a drop-in proof for a slice of a larger function, whose "
+            "other registers may still be live. For in-place patches of a deployed binary use "
+            "`python3 -m optproof.cli realpatch`.",
+            file=sys.stderr,
+        )
     if args.symbol:
         ref_prog = extract_elf64_symbol(elf_path, args.symbol)
         extract_desc = f"symbol `{args.symbol}` in ELF64 binary `{elf_path.name}`"
@@ -572,6 +580,32 @@ def cmd_verify_proof(args: argparse.Namespace) -> int:
     return 0 if result["verified"] else 1
 
 
+def cmd_realpatch(args: argparse.Namespace) -> int:
+    """Layout-preserving, proof-carrying CU patches on a real deployed .so."""
+    from optproof import realpatch, realpatch_lean
+    from optproof.elf_inspect import _parse_elf64
+
+    elf = Path(args.elf_path)
+    out_dir = Path(args.out_dir)
+    report = realpatch.run(elf, out_dir)
+    res = realpatch.scan(elf)
+    patched = out_dir / report["patched_elf"]
+    bind_errors = realpatch_lean.bind_check(
+        res, _parse_elf64(elf).text_words, _parse_elf64(patched).text_words
+    )
+    lean_path = None
+    if args.lean_module:
+        lean_path = realpatch_lean.emit(res, args.lean_module, report["patched_sha256"])
+    v = report["validation"]
+    print(f"{report['elf']}  sha256={report['elf_sha256'][:16]}…  sBPF v{report['sbpf_version']}")
+    print(f"  sites: {report['sites_total']}  {report['sites_by_kind']}  (1 CU saved per execution of each)")
+    print(f"  patched: {patched}  sha256={report['patched_sha256'][:16]}…")
+    print(f"  validation ok={v['ok']}  changed_words={v['changed_words']}  bind_errors={len(bind_errors)}")
+    if lean_path:
+        print(f"  Lean certificates: {lean_path}")
+    return 0 if v["ok"] and not bind_errors else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="optproof.cli",
@@ -618,6 +652,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("kernel_id", help="Kernel identifier (e.g. lp_share_halve)")
     p_ver.add_argument("--json", action="store_true", help="Emit JSON output")
     p_ver.set_defaults(func=cmd_verify_proof)
+
+    p_rp = sub.add_parser(
+        "realpatch",
+        help="Layout-preserving proof-carrying CU patches on a real deployed .so (no relocation)",
+    )
+    p_rp.add_argument("elf_path", help="Deployed ELF64 .so (e.g. spl_p_token-1.0.0.so)")
+    p_rp.add_argument("--out-dir", default="reports/realpatch", help="Where to write the patched .so and JSON report")
+    p_rp.add_argument("--lean-module", default=None, help="Also emit Lean certificates as EuclidOptProof.RealPatch.<MODULE>")
+    p_rp.set_defaults(func=cmd_realpatch)
 
     return parser
 

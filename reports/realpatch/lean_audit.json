@@ -1,0 +1,19 @@
+{
+  "lean": "4.37.0-pre nightly-2026-11-17 (commit 55069db8)",
+  "lean_svm": "b74f415",
+  "modules": [
+    "EuclidOptProof.RealPatch.Basic",
+    "EuclidOptProof.RealPatch.PToken"
+  ],
+  "theorems_checked": 160,
+  "warningAsError": true,
+  "axioms_used_by_all_site_theorems": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "negative_checks": [
+    "zext_mov32 with swapped registers: rejected",
+    "jump_thread with off-by-one target: rejected"
+  ]
+}

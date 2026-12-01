@@ -1,0 +1,3270 @@
+{
+  "elf": "spl_p_token-1.0.0.so",
+  "elf_sha256": "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697",
+  "patched_elf": "spl_p_token-1.0.0_euclid.so",
+  "patched_sha256": "934c864a9bcf886d8672162e91510471f10a041bdb221910d10df26f43da5a80",
+  "sbpf_version": 0,
+  "text_words": 12826,
+  "decoded_instrs": 12061,
+  "entry_points_over_approx": 1650,
+  "sites_total": 160,
+  "sites_by_kind": {
+    "ja_exit": 107,
+    "jump_thread": 48,
+    "zext_mov32": 5
+  },
+  "cu_saved_per_site_execution": 1,
+  "layout_preserving": true,
+  "skipped": {},
+  "validation": {
+    "non_text_bytes_unchanged": true,
+    "changed_words_match_declared": true,
+    "changed_words": 165,
+    "patched_decodes": 12061,
+    "jump_targets_valid": true,
+    "semantic_check_failures": [],
+    "ok": true
+  },
+  "sites": [
+    {
+      "site_id": "ja_exit_127",
+      "kind": "ja_exit",
+      "pc": 127,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 127,
+          "old": "0x0000000000600005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +96",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "127": "0x0000000000600005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_134",
+      "kind": "ja_exit",
+      "pc": 134,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 134,
+          "old": "0x0000000000590005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +89",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "134": "0x0000000000590005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_142",
+      "kind": "ja_exit",
+      "pc": 142,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 142,
+          "old": "0x0000000000510005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +81",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "142": "0x0000000000510005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_148",
+      "kind": "ja_exit",
+      "pc": 148,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 148,
+          "old": "0x00000000004b0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +75",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "148": "0x00000000004b0005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_153",
+      "kind": "ja_exit",
+      "pc": 153,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 153,
+          "old": "0x0000000000460005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +70",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "153": "0x0000000000460005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_158",
+      "kind": "ja_exit",
+      "pc": 158,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 158,
+          "old": "0x0000000000410005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +65",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "158": "0x0000000000410005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_163",
+      "kind": "ja_exit",
+      "pc": 163,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 163,
+          "old": "0x00000000003c0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +60",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "163": "0x00000000003c0005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_168",
+      "kind": "ja_exit",
+      "pc": 168,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 168,
+          "old": "0x0000000000370005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +55",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "168": "0x0000000000370005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_172",
+      "kind": "ja_exit",
+      "pc": 172,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 172,
+          "old": "0x0000000000330005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +51",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "172": "0x0000000000330005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_176",
+      "kind": "ja_exit",
+      "pc": 176,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 176,
+          "old": "0x00000000002f0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +47",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "176": "0x00000000002f0005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_179",
+      "kind": "ja_exit",
+      "pc": 179,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 179,
+          "old": "0x00000000002c0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +44",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "179": "0x00000000002c0005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_182",
+      "kind": "ja_exit",
+      "pc": 182,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 182,
+          "old": "0x0000000000290005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +41",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "182": "0x0000000000290005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_188",
+      "kind": "ja_exit",
+      "pc": 188,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 188,
+          "old": "0x0000000000230005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +35",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "188": "0x0000000000230005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_191",
+      "kind": "ja_exit",
+      "pc": 191,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 191,
+          "old": "0x0000000000200005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +32",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "191": "0x0000000000200005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_194",
+      "kind": "ja_exit",
+      "pc": 194,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 194,
+          "old": "0x00000000001d0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +29",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "194": "0x00000000001d0005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_197",
+      "kind": "ja_exit",
+      "pc": 197,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 197,
+          "old": "0x00000000001a0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +26",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "197": "0x00000000001a0005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_200",
+      "kind": "ja_exit",
+      "pc": 200,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 200,
+          "old": "0x0000000000170005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +23",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "200": "0x0000000000170005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_203",
+      "kind": "ja_exit",
+      "pc": 203,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 203,
+          "old": "0x0000000000140005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +20",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "203": "0x0000000000140005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_206",
+      "kind": "ja_exit",
+      "pc": 206,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 206,
+          "old": "0x0000000000110005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +17",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "206": "0x0000000000110005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_209",
+      "kind": "ja_exit",
+      "pc": 209,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 209,
+          "old": "0x00000000000e0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +14",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "209": "0x00000000000e0005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_212",
+      "kind": "ja_exit",
+      "pc": 212,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 212,
+          "old": "0x00000000000b0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +11",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "212": "0x00000000000b0005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_215",
+      "kind": "ja_exit",
+      "pc": 215,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 215,
+          "old": "0x0000000000080005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +8",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "215": "0x0000000000080005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_218",
+      "kind": "ja_exit",
+      "pc": 218,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 218,
+          "old": "0x0000000000050005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +5",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "218": "0x0000000000050005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "ja_exit_221",
+      "kind": "ja_exit",
+      "pc": 221,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 221,
+          "old": "0x0000000000020005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +2",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "221": "0x0000000000020005",
+        "224": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 224"
+    },
+    {
+      "site_id": "jump_thread_520",
+      "kind": "jump_thread",
+      "pc": 520,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 520,
+          "old": "0x0000000011d3325d",
+          "new": "0x000000000cc6325d",
+          "old_asm": "jne r2, r3, +4563",
+          "new_asm": "jne r2, r3, +3270"
+        }
+      ],
+      "ref_words": {
+        "520": "0x0000000011d3325d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_630",
+      "kind": "jump_thread",
+      "pc": 630,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 630,
+          "old": "0x000000001165215d",
+          "new": "0x000000000c58215d",
+          "old_asm": "jne r1, r2, +4453",
+          "new_asm": "jne r1, r2, +3160"
+        }
+      ],
+      "ref_words": {
+        "630": "0x000000001165215d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_634",
+      "kind": "jump_thread",
+      "pc": 634,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 634,
+          "old": "0x000000001161215d",
+          "new": "0x000000000c54215d",
+          "old_asm": "jne r1, r2, +4449",
+          "new_asm": "jne r1, r2, +3156"
+        }
+      ],
+      "ref_words": {
+        "634": "0x000000001161215d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_638",
+      "kind": "jump_thread",
+      "pc": 638,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 638,
+          "old": "0x00000000115d215d",
+          "new": "0x000000000c50215d",
+          "old_asm": "jne r1, r2, +4445",
+          "new_asm": "jne r1, r2, +3152"
+        }
+      ],
+      "ref_words": {
+        "638": "0x00000000115d215d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_700",
+      "kind": "jump_thread",
+      "pc": 700,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 700,
+          "old": "0x00000000111f325d",
+          "new": "0x000000000c12325d",
+          "old_asm": "jne r2, r3, +4383",
+          "new_asm": "jne r2, r3, +3090"
+        }
+      ],
+      "ref_words": {
+        "700": "0x00000000111f325d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_883",
+      "kind": "jump_thread",
+      "pc": 883,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 883,
+          "old": "0x0000000010680115",
+          "new": "0x000000000b5b0115",
+          "old_asm": "jeq r1, 0, +4200",
+          "new_asm": "jeq r1, 0, +2907"
+        }
+      ],
+      "ref_words": {
+        "883": "0x0000000010680115",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_1339",
+      "kind": "jump_thread",
+      "pc": 1339,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 1339,
+          "old": "0x000000000ea0425d",
+          "new": "0x000000000993425d",
+          "old_asm": "jne r2, r4, +3744",
+          "new_asm": "jne r2, r4, +2451"
+        }
+      ],
+      "ref_words": {
+        "1339": "0x000000000ea0425d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_1474",
+      "kind": "jump_thread",
+      "pc": 1474,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 1474,
+          "old": "0x000000000e19515d",
+          "new": "0x00000000090c515d",
+          "old_asm": "jne r1, r5, +3609",
+          "new_asm": "jne r1, r5, +2316"
+        }
+      ],
+      "ref_words": {
+        "1474": "0x000000000e19515d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_1478",
+      "kind": "jump_thread",
+      "pc": 1478,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 1478,
+          "old": "0x000000000e15515d",
+          "new": "0x000000000908515d",
+          "old_asm": "jne r1, r5, +3605",
+          "new_asm": "jne r1, r5, +2312"
+        }
+      ],
+      "ref_words": {
+        "1478": "0x000000000e15515d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_1482",
+      "kind": "jump_thread",
+      "pc": 1482,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 1482,
+          "old": "0x000000000e11515d",
+          "new": "0x000000000904515d",
+          "old_asm": "jne r1, r5, +3601",
+          "new_asm": "jne r1, r5, +2308"
+        }
+      ],
+      "ref_words": {
+        "1482": "0x000000000e11515d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_1594",
+      "kind": "jump_thread",
+      "pc": 1594,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 1594,
+          "old": "0x000000000da1515d",
+          "new": "0x000000000894515d",
+          "old_asm": "jne r1, r5, +3489",
+          "new_asm": "jne r1, r5, +2196"
+        }
+      ],
+      "ref_words": {
+        "1594": "0x000000000da1515d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_1598",
+      "kind": "jump_thread",
+      "pc": 1598,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 1598,
+          "old": "0x000000000d9d515d",
+          "new": "0x000000000890515d",
+          "old_asm": "jne r1, r5, +3485",
+          "new_asm": "jne r1, r5, +2192"
+        }
+      ],
+      "ref_words": {
+        "1598": "0x000000000d9d515d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_1602",
+      "kind": "jump_thread",
+      "pc": 1602,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 1602,
+          "old": "0x000000000d99515d",
+          "new": "0x00000000088c515d",
+          "old_asm": "jne r1, r5, +3481",
+          "new_asm": "jne r1, r5, +2188"
+        }
+      ],
+      "ref_words": {
+        "1602": "0x000000000d99515d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "zext_mov32_2141",
+      "kind": "zext_mov32",
+      "pc": 2141,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2141,
+          "old": "0x00000000000001bf",
+          "new": "0x00000000000001bc",
+          "old_asm": "mov64 r1, r0",
+          "new_asm": "mov32 r1, r0"
+        },
+        {
+          "pc": 2142,
+          "old": "0x0000002000000167",
+          "new": "0x0000000000010005",
+          "old_asm": "lsh64 r1, 32",
+          "new_asm": "ja +1"
+        }
+      ],
+      "ref_words": {
+        "2141": "0x00000000000001bf",
+        "2142": "0x0000002000000167",
+        "2143": "0x0000002000000177"
+      },
+      "note": "r1 = zx32(r0); word 2143 kept"
+    },
+    {
+      "site_id": "jump_thread_2231",
+      "kind": "jump_thread",
+      "pc": 2231,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2231,
+          "old": "0x000000000b24215d",
+          "new": "0x000000000617215d",
+          "old_asm": "jne r1, r2, +2852",
+          "new_asm": "jne r1, r2, +1559"
+        }
+      ],
+      "ref_words": {
+        "2231": "0x000000000b24215d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2236",
+      "kind": "jump_thread",
+      "pc": 2236,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2236,
+          "old": "0x000000000b1f0005",
+          "new": "0x0000000006120005",
+          "old_asm": "ja +2847",
+          "new_asm": "ja +1554"
+        }
+      ],
+      "ref_words": {
+        "2236": "0x000000000b1f0005",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2249",
+      "kind": "jump_thread",
+      "pc": 2249,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2249,
+          "old": "0x000000000b12415d",
+          "new": "0x000000000605415d",
+          "old_asm": "jne r1, r4, +2834",
+          "new_asm": "jne r1, r4, +1541"
+        }
+      ],
+      "ref_words": {
+        "2249": "0x000000000b12415d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2253",
+      "kind": "jump_thread",
+      "pc": 2253,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2253,
+          "old": "0x000000000b0e415d",
+          "new": "0x000000000601415d",
+          "old_asm": "jne r1, r4, +2830",
+          "new_asm": "jne r1, r4, +1537"
+        }
+      ],
+      "ref_words": {
+        "2253": "0x000000000b0e415d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2257",
+      "kind": "jump_thread",
+      "pc": 2257,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2257,
+          "old": "0x000000000b0a415d",
+          "new": "0x0000000005fd415d",
+          "old_asm": "jne r1, r4, +2826",
+          "new_asm": "jne r1, r4, +1533"
+        }
+      ],
+      "ref_words": {
+        "2257": "0x000000000b0a415d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2261",
+      "kind": "jump_thread",
+      "pc": 2261,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2261,
+          "old": "0x000000000b06315d",
+          "new": "0x0000000005f9315d",
+          "old_asm": "jne r1, r3, +2822",
+          "new_asm": "jne r1, r3, +1529"
+        }
+      ],
+      "ref_words": {
+        "2261": "0x000000000b06315d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2265",
+      "kind": "jump_thread",
+      "pc": 2265,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2265,
+          "old": "0x000000000b02315d",
+          "new": "0x0000000005f5315d",
+          "old_asm": "jne r1, r3, +2818",
+          "new_asm": "jne r1, r3, +1525"
+        }
+      ],
+      "ref_words": {
+        "2265": "0x000000000b02315d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2269",
+      "kind": "jump_thread",
+      "pc": 2269,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2269,
+          "old": "0x000000000afe315d",
+          "new": "0x0000000005f1315d",
+          "old_asm": "jne r1, r3, +2814",
+          "new_asm": "jne r1, r3, +1521"
+        }
+      ],
+      "ref_words": {
+        "2269": "0x000000000afe315d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2273",
+      "kind": "jump_thread",
+      "pc": 2273,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2273,
+          "old": "0x000000000afa315d",
+          "new": "0x0000000005ed315d",
+          "old_asm": "jne r1, r3, +2810",
+          "new_asm": "jne r1, r3, +1517"
+        }
+      ],
+      "ref_words": {
+        "2273": "0x000000000afa315d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "jump_thread_2328",
+      "kind": "jump_thread",
+      "pc": 2328,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 2328,
+          "old": "0x000000000ac3215d",
+          "new": "0x0000000005b6215d",
+          "old_asm": "jne r1, r2, +2755",
+          "new_asm": "jne r1, r2, +1462"
+        }
+      ],
+      "ref_words": {
+        "2328": "0x000000000ac3215d",
+        "5084": "0x00000000faf20005"
+      },
+      "note": "target 5084 (ja) -> 3791"
+    },
+    {
+      "site_id": "ja_exit_3840",
+      "kind": "ja_exit",
+      "pc": 3840,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 3840,
+          "old": "0x00000000ffd50005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -43",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "3840": "0x00000000ffd50005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "zext_mov32_4357",
+      "kind": "zext_mov32",
+      "pc": 4357,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4357,
+          "old": "0x00000000000081bf",
+          "new": "0x00000000000081bc",
+          "old_asm": "mov64 r1, r8",
+          "new_asm": "mov32 r1, r8"
+        },
+        {
+          "pc": 4358,
+          "old": "0x0000002000000167",
+          "new": "0x0000000000010005",
+          "old_asm": "lsh64 r1, 32",
+          "new_asm": "ja +1"
+        }
+      ],
+      "ref_words": {
+        "4357": "0x00000000000081bf",
+        "4358": "0x0000002000000167",
+        "4359": "0x0000002000000177"
+      },
+      "note": "r1 = zx32(r8); word 4359 kept"
+    },
+    {
+      "site_id": "jump_thread_4408",
+      "kind": "jump_thread",
+      "pc": 4408,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4408,
+          "old": "0x0000000205a70325",
+          "new": "0x00000002fd970325",
+          "old_asm": "jgt r3, 2, +1447",
+          "new_asm": "jgt r3, 2, -617"
+        }
+      ],
+      "ref_words": {
+        "4408": "0x0000000205a70325",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "ja_exit_4441",
+      "kind": "ja_exit",
+      "pc": 4441,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4441,
+          "old": "0x00000000fd7c0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -644",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "4441": "0x00000000fd7c0005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_4481",
+      "kind": "ja_exit",
+      "pc": 4481,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4481,
+          "old": "0x00000000fd540005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -684",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "4481": "0x00000000fd540005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_4542",
+      "kind": "ja_exit",
+      "pc": 4542,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4542,
+          "old": "0x00000000fd170005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -745",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "4542": "0x00000000fd170005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "jump_thread_4588",
+      "kind": "jump_thread",
+      "pc": 4588,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4588,
+          "old": "0x0000000204f30425",
+          "new": "0x00000002fce30425",
+          "old_asm": "jgt r4, 2, +1267",
+          "new_asm": "jgt r4, 2, -797"
+        }
+      ],
+      "ref_words": {
+        "4588": "0x0000000204f30425",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "ja_exit_4620",
+      "kind": "ja_exit",
+      "pc": 4620,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4620,
+          "old": "0x00000000fcc90005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -823",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "4620": "0x00000000fcc90005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_4660",
+      "kind": "ja_exit",
+      "pc": 4660,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4660,
+          "old": "0x00000000fca10005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -863",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "4660": "0x00000000fca10005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_4716",
+      "kind": "ja_exit",
+      "pc": 4716,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4716,
+          "old": "0x00000000fc690005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -919",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "4716": "0x00000000fc690005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_4860",
+      "kind": "ja_exit",
+      "pc": 4860,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4860,
+          "old": "0x00000000fbd90005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -1063",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "4860": "0x00000000fbd90005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_4892",
+      "kind": "ja_exit",
+      "pc": 4892,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 4892,
+          "old": "0x00000000fbb90005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -1095",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "4892": "0x00000000fbb90005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_5031",
+      "kind": "ja_exit",
+      "pc": 5031,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5031,
+          "old": "0x00000000fb2e0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -1234",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "5031": "0x00000000fb2e0005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_5115",
+      "kind": "ja_exit",
+      "pc": 5115,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5115,
+          "old": "0x00000000fada0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -1318",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "5115": "0x00000000fada0005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_5155",
+      "kind": "ja_exit",
+      "pc": 5155,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5155,
+          "old": "0x00000000fab20005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -1358",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "5155": "0x00000000fab20005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_5197",
+      "kind": "ja_exit",
+      "pc": 5197,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5197,
+          "old": "0x00000000fa880005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -1400",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "5197": "0x00000000fa880005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "ja_exit_5461",
+      "kind": "ja_exit",
+      "pc": 5461,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5461,
+          "old": "0x00000000f9800005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -1664",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "5461": "0x00000000f9800005",
+        "3798": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 3798"
+    },
+    {
+      "site_id": "jump_thread_5642",
+      "kind": "jump_thread",
+      "pc": 5642,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5642,
+          "old": "0x000000000205325d",
+          "new": "0x00000000fdcb325d",
+          "old_asm": "jne r2, r3, +517",
+          "new_asm": "jne r2, r3, -565"
+        }
+      ],
+      "ref_words": {
+        "5642": "0x000000000205325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5646",
+      "kind": "jump_thread",
+      "pc": 5646,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5646,
+          "old": "0x000000000201325d",
+          "new": "0x00000000fdc7325d",
+          "old_asm": "jne r2, r3, +513",
+          "new_asm": "jne r2, r3, -569"
+        }
+      ],
+      "ref_words": {
+        "5646": "0x000000000201325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5650",
+      "kind": "jump_thread",
+      "pc": 5650,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5650,
+          "old": "0x0000000001fd325d",
+          "new": "0x00000000fdc3325d",
+          "old_asm": "jne r2, r3, +509",
+          "new_asm": "jne r2, r3, -573"
+        }
+      ],
+      "ref_words": {
+        "5650": "0x0000000001fd325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5654",
+      "kind": "jump_thread",
+      "pc": 5654,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5654,
+          "old": "0x0000000001f9325d",
+          "new": "0x00000000fdbf325d",
+          "old_asm": "jne r2, r3, +505",
+          "new_asm": "jne r2, r3, -577"
+        }
+      ],
+      "ref_words": {
+        "5654": "0x0000000001f9325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5658",
+      "kind": "jump_thread",
+      "pc": 5658,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5658,
+          "old": "0x0000000001f5325d",
+          "new": "0x00000000fdbb325d",
+          "old_asm": "jne r2, r3, +501",
+          "new_asm": "jne r2, r3, -581"
+        }
+      ],
+      "ref_words": {
+        "5658": "0x0000000001f5325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5662",
+      "kind": "jump_thread",
+      "pc": 5662,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5662,
+          "old": "0x0000000001f1325d",
+          "new": "0x00000000fdb7325d",
+          "old_asm": "jne r2, r3, +497",
+          "new_asm": "jne r2, r3, -585"
+        }
+      ],
+      "ref_words": {
+        "5662": "0x0000000001f1325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5666",
+      "kind": "jump_thread",
+      "pc": 5666,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5666,
+          "old": "0x0000000001ed325d",
+          "new": "0x00000000fdb3325d",
+          "old_asm": "jne r2, r3, +493",
+          "new_asm": "jne r2, r3, -589"
+        }
+      ],
+      "ref_words": {
+        "5666": "0x0000000001ed325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5672",
+      "kind": "jump_thread",
+      "pc": 5672,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5672,
+          "old": "0x0000000001e70005",
+          "new": "0x00000000fdad0005",
+          "old_asm": "ja +487",
+          "new_asm": "ja -595"
+        }
+      ],
+      "ref_words": {
+        "5672": "0x0000000001e70005",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5826",
+      "kind": "jump_thread",
+      "pc": 5826,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5826,
+          "old": "0x00000000001d215d",
+          "new": "0x00000000f80d215d",
+          "old_asm": "jne r1, r2, +29",
+          "new_asm": "jne r1, r2, -2035"
+        }
+      ],
+      "ref_words": {
+        "5826": "0x00000000001d215d",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "jump_thread_5830",
+      "kind": "jump_thread",
+      "pc": 5830,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5830,
+          "old": "0x000000000019215d",
+          "new": "0x00000000f809215d",
+          "old_asm": "jne r1, r2, +25",
+          "new_asm": "jne r1, r2, -2039"
+        }
+      ],
+      "ref_words": {
+        "5830": "0x000000000019215d",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "jump_thread_5834",
+      "kind": "jump_thread",
+      "pc": 5834,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5834,
+          "old": "0x000000000015215d",
+          "new": "0x00000000f805215d",
+          "old_asm": "jne r1, r2, +21",
+          "new_asm": "jne r1, r2, -2043"
+        }
+      ],
+      "ref_words": {
+        "5834": "0x000000000015215d",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "jump_thread_5838",
+      "kind": "jump_thread",
+      "pc": 5838,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5838,
+          "old": "0x000000000011215d",
+          "new": "0x00000000f801215d",
+          "old_asm": "jne r1, r2, +17",
+          "new_asm": "jne r1, r2, -2047"
+        }
+      ],
+      "ref_words": {
+        "5838": "0x000000000011215d",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "jump_thread_5842",
+      "kind": "jump_thread",
+      "pc": 5842,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5842,
+          "old": "0x00000000000d215d",
+          "new": "0x00000000f7fd215d",
+          "old_asm": "jne r1, r2, +13",
+          "new_asm": "jne r1, r2, -2051"
+        }
+      ],
+      "ref_words": {
+        "5842": "0x00000000000d215d",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "jump_thread_5846",
+      "kind": "jump_thread",
+      "pc": 5846,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5846,
+          "old": "0x000000000009215d",
+          "new": "0x00000000f7f9215d",
+          "old_asm": "jne r1, r2, +9",
+          "new_asm": "jne r1, r2, -2055"
+        }
+      ],
+      "ref_words": {
+        "5846": "0x000000000009215d",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "jump_thread_5850",
+      "kind": "jump_thread",
+      "pc": 5850,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5850,
+          "old": "0x000000000005215d",
+          "new": "0x00000000f7f5215d",
+          "old_asm": "jne r1, r2, +5",
+          "new_asm": "jne r1, r2, -2059"
+        }
+      ],
+      "ref_words": {
+        "5850": "0x000000000005215d",
+        "5856": "0x00000000f7ef0005"
+      },
+      "note": "target 5856 (ja) -> 3792"
+    },
+    {
+      "site_id": "jump_thread_5884",
+      "kind": "jump_thread",
+      "pc": 5884,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5884,
+          "old": "0x000000000113325d",
+          "new": "0x00000000fcd9325d",
+          "old_asm": "jne r2, r3, +275",
+          "new_asm": "jne r2, r3, -807"
+        }
+      ],
+      "ref_words": {
+        "5884": "0x000000000113325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5888",
+      "kind": "jump_thread",
+      "pc": 5888,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5888,
+          "old": "0x00000000010f325d",
+          "new": "0x00000000fcd5325d",
+          "old_asm": "jne r2, r3, +271",
+          "new_asm": "jne r2, r3, -811"
+        }
+      ],
+      "ref_words": {
+        "5888": "0x00000000010f325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5892",
+      "kind": "jump_thread",
+      "pc": 5892,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5892,
+          "old": "0x00000000010b325d",
+          "new": "0x00000000fcd1325d",
+          "old_asm": "jne r2, r3, +267",
+          "new_asm": "jne r2, r3, -815"
+        }
+      ],
+      "ref_words": {
+        "5892": "0x00000000010b325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5896",
+      "kind": "jump_thread",
+      "pc": 5896,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5896,
+          "old": "0x000000000107325d",
+          "new": "0x00000000fccd325d",
+          "old_asm": "jne r2, r3, +263",
+          "new_asm": "jne r2, r3, -819"
+        }
+      ],
+      "ref_words": {
+        "5896": "0x000000000107325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5900",
+      "kind": "jump_thread",
+      "pc": 5900,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5900,
+          "old": "0x000000000103325d",
+          "new": "0x00000000fcc9325d",
+          "old_asm": "jne r2, r3, +259",
+          "new_asm": "jne r2, r3, -823"
+        }
+      ],
+      "ref_words": {
+        "5900": "0x000000000103325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5904",
+      "kind": "jump_thread",
+      "pc": 5904,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5904,
+          "old": "0x0000000000ff325d",
+          "new": "0x00000000fcc5325d",
+          "old_asm": "jne r2, r3, +255",
+          "new_asm": "jne r2, r3, -827"
+        }
+      ],
+      "ref_words": {
+        "5904": "0x0000000000ff325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5908",
+      "kind": "jump_thread",
+      "pc": 5908,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5908,
+          "old": "0x0000000000fb325d",
+          "new": "0x00000000fcc1325d",
+          "old_asm": "jne r2, r3, +251",
+          "new_asm": "jne r2, r3, -831"
+        }
+      ],
+      "ref_words": {
+        "5908": "0x0000000000fb325d",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "jump_thread_5914",
+      "kind": "jump_thread",
+      "pc": 5914,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 5914,
+          "old": "0x0000000000f50005",
+          "new": "0x00000000fcbb0005",
+          "old_asm": "ja +245",
+          "new_asm": "ja -837"
+        }
+      ],
+      "ref_words": {
+        "5914": "0x0000000000f50005",
+        "6160": "0x00000000fbc50005"
+      },
+      "note": "target 6160 (ja) -> 5078"
+    },
+    {
+      "site_id": "ja_exit_7806",
+      "kind": "ja_exit",
+      "pc": 7806,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 7806,
+          "old": "0x0000000008440005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +2116",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "7806": "0x0000000008440005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_7828",
+      "kind": "ja_exit",
+      "pc": 7828,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 7828,
+          "old": "0x00000000082e0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +2094",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "7828": "0x00000000082e0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_7896",
+      "kind": "ja_exit",
+      "pc": 7896,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 7896,
+          "old": "0x0000000007ea0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +2026",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "7896": "0x0000000007ea0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_7982",
+      "kind": "ja_exit",
+      "pc": 7982,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 7982,
+          "old": "0x0000000007940005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1940",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "7982": "0x0000000007940005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8205",
+      "kind": "ja_exit",
+      "pc": 8205,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8205,
+          "old": "0x0000000006b50005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1717",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8205": "0x0000000006b50005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8208",
+      "kind": "ja_exit",
+      "pc": 8208,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8208,
+          "old": "0x0000000006b20005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1714",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8208": "0x0000000006b20005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8210",
+      "kind": "ja_exit",
+      "pc": 8210,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8210,
+          "old": "0x0000000006b00005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1712",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8210": "0x0000000006b00005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8213",
+      "kind": "ja_exit",
+      "pc": 8213,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8213,
+          "old": "0x0000000006ad0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1709",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8213": "0x0000000006ad0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8309",
+      "kind": "ja_exit",
+      "pc": 8309,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8309,
+          "old": "0x00000000064d0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1613",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8309": "0x00000000064d0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8311",
+      "kind": "ja_exit",
+      "pc": 8311,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8311,
+          "old": "0x00000000064b0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1611",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8311": "0x00000000064b0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8377",
+      "kind": "ja_exit",
+      "pc": 8377,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8377,
+          "old": "0x0000000006090005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1545",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8377": "0x0000000006090005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8500",
+      "kind": "ja_exit",
+      "pc": 8500,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8500,
+          "old": "0x00000000058e0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1422",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8500": "0x00000000058e0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8537",
+      "kind": "ja_exit",
+      "pc": 8537,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8537,
+          "old": "0x0000000005690005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1385",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8537": "0x0000000005690005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8540",
+      "kind": "ja_exit",
+      "pc": 8540,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8540,
+          "old": "0x0000000005660005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1382",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8540": "0x0000000005660005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8700",
+      "kind": "ja_exit",
+      "pc": 8700,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8700,
+          "old": "0x0000000004c60005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1222",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8700": "0x0000000004c60005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8733",
+      "kind": "ja_exit",
+      "pc": 8733,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8733,
+          "old": "0x0000000004a50005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1189",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8733": "0x0000000004a50005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8865",
+      "kind": "ja_exit",
+      "pc": 8865,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8865,
+          "old": "0x0000000004210005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1057",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8865": "0x0000000004210005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8886",
+      "kind": "ja_exit",
+      "pc": 8886,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8886,
+          "old": "0x00000000040c0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1036",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8886": "0x00000000040c0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_8980",
+      "kind": "ja_exit",
+      "pc": 8980,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 8980,
+          "old": "0x0000000003ae0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +942",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "8980": "0x0000000003ae0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9072",
+      "kind": "ja_exit",
+      "pc": 9072,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9072,
+          "old": "0x0000000003520005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +850",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9072": "0x0000000003520005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9074",
+      "kind": "ja_exit",
+      "pc": 9074,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9074,
+          "old": "0x0000000003500005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +848",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9074": "0x0000000003500005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9146",
+      "kind": "ja_exit",
+      "pc": 9146,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9146,
+          "old": "0x0000000003080005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +776",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9146": "0x0000000003080005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9228",
+      "kind": "ja_exit",
+      "pc": 9228,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9228,
+          "old": "0x0000000002b60005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +694",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9228": "0x0000000002b60005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9232",
+      "kind": "ja_exit",
+      "pc": 9232,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9232,
+          "old": "0x0000000002b20005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +690",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9232": "0x0000000002b20005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9300",
+      "kind": "ja_exit",
+      "pc": 9300,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9300,
+          "old": "0x00000000026e0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +622",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9300": "0x00000000026e0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9328",
+      "kind": "ja_exit",
+      "pc": 9328,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9328,
+          "old": "0x0000000002520005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +594",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9328": "0x0000000002520005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9437",
+      "kind": "ja_exit",
+      "pc": 9437,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9437,
+          "old": "0x0000000001e50005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +485",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9437": "0x0000000001e50005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9442",
+      "kind": "ja_exit",
+      "pc": 9442,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9442,
+          "old": "0x0000000001e00005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +480",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9442": "0x0000000001e00005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9445",
+      "kind": "ja_exit",
+      "pc": 9445,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9445,
+          "old": "0x0000000001dd0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +477",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9445": "0x0000000001dd0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9472",
+      "kind": "ja_exit",
+      "pc": 9472,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9472,
+          "old": "0x0000000001c20005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +450",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9472": "0x0000000001c20005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9512",
+      "kind": "ja_exit",
+      "pc": 9512,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9512,
+          "old": "0x00000000019a0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +410",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9512": "0x00000000019a0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9532",
+      "kind": "ja_exit",
+      "pc": 9532,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9532,
+          "old": "0x0000000001860005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +390",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9532": "0x0000000001860005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9649",
+      "kind": "ja_exit",
+      "pc": 9649,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9649,
+          "old": "0x0000000001110005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +273",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9649": "0x0000000001110005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9696",
+      "kind": "ja_exit",
+      "pc": 9696,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9696,
+          "old": "0x0000000000e20005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +226",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9696": "0x0000000000e20005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9815",
+      "kind": "ja_exit",
+      "pc": 9815,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9815,
+          "old": "0x00000000006b0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +107",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9815": "0x00000000006b0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9856",
+      "kind": "ja_exit",
+      "pc": 9856,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9856,
+          "old": "0x0000000000420005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +66",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9856": "0x0000000000420005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9858",
+      "kind": "ja_exit",
+      "pc": 9858,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9858,
+          "old": "0x0000000000400005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +64",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9858": "0x0000000000400005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9890",
+      "kind": "ja_exit",
+      "pc": 9890,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9890,
+          "old": "0x0000000000200005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +32",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9890": "0x0000000000200005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9917",
+      "kind": "ja_exit",
+      "pc": 9917,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9917,
+          "old": "0x0000000000050005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +5",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9917": "0x0000000000050005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9946",
+      "kind": "ja_exit",
+      "pc": 9946,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9946,
+          "old": "0x00000000ffe80005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -24",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9946": "0x00000000ffe80005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9974",
+      "kind": "ja_exit",
+      "pc": 9974,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9974,
+          "old": "0x00000000ffcc0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -52",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9974": "0x00000000ffcc0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_9978",
+      "kind": "ja_exit",
+      "pc": 9978,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 9978,
+          "old": "0x00000000ffc80005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -56",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "9978": "0x00000000ffc80005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10017",
+      "kind": "ja_exit",
+      "pc": 10017,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10017,
+          "old": "0x00000000ffa10005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -95",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10017": "0x00000000ffa10005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10034",
+      "kind": "ja_exit",
+      "pc": 10034,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10034,
+          "old": "0x00000000ff900005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -112",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10034": "0x00000000ff900005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10036",
+      "kind": "ja_exit",
+      "pc": 10036,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10036,
+          "old": "0x00000000ff8e0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -114",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10036": "0x00000000ff8e0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10098",
+      "kind": "ja_exit",
+      "pc": 10098,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10098,
+          "old": "0x00000000ff500005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -176",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10098": "0x00000000ff500005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10146",
+      "kind": "ja_exit",
+      "pc": 10146,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10146,
+          "old": "0x00000000ff200005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -224",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10146": "0x00000000ff200005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10148",
+      "kind": "ja_exit",
+      "pc": 10148,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10148,
+          "old": "0x00000000ff1e0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -226",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10148": "0x00000000ff1e0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10307",
+      "kind": "ja_exit",
+      "pc": 10307,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10307,
+          "old": "0x00000000fe7f0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -385",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10307": "0x00000000fe7f0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10309",
+      "kind": "ja_exit",
+      "pc": 10309,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10309,
+          "old": "0x00000000fe7d0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -387",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10309": "0x00000000fe7d0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10393",
+      "kind": "ja_exit",
+      "pc": 10393,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10393,
+          "old": "0x00000000fe290005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -471",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10393": "0x00000000fe290005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10399",
+      "kind": "ja_exit",
+      "pc": 10399,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10399,
+          "old": "0x00000000fe230005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -477",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10399": "0x00000000fe230005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10402",
+      "kind": "ja_exit",
+      "pc": 10402,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10402,
+          "old": "0x00000000fe200005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -480",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10402": "0x00000000fe200005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10503",
+      "kind": "ja_exit",
+      "pc": 10503,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10503,
+          "old": "0x00000000fdbb0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -581",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10503": "0x00000000fdbb0005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10733",
+      "kind": "ja_exit",
+      "pc": 10733,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10733,
+          "old": "0x00000000fcd50005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -811",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10733": "0x00000000fcd50005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_10754",
+      "kind": "ja_exit",
+      "pc": 10754,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 10754,
+          "old": "0x00000000fcc00005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -832",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "10754": "0x00000000fcc00005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "ja_exit_11324",
+      "kind": "ja_exit",
+      "pc": 11324,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 11324,
+          "old": "0x00000000fa860005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja -1402",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "11324": "0x00000000fa860005",
+        "9923": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 9923"
+    },
+    {
+      "site_id": "zext_mov32_11805",
+      "kind": "zext_mov32",
+      "pc": 11805,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 11805,
+          "old": "0x00000000000032bf",
+          "new": "0x00000000000032bc",
+          "old_asm": "mov64 r2, r3",
+          "new_asm": "mov32 r2, r3"
+        },
+        {
+          "pc": 11806,
+          "old": "0x0000002000000267",
+          "new": "0x0000000000010005",
+          "old_asm": "lsh64 r2, 32",
+          "new_asm": "ja +1"
+        }
+      ],
+      "ref_words": {
+        "11805": "0x00000000000032bf",
+        "11806": "0x0000002000000267",
+        "11807": "0x0000002000000277"
+      },
+      "note": "r2 = zx32(r3); word 11807 kept"
+    },
+    {
+      "site_id": "ja_exit_11822",
+      "kind": "ja_exit",
+      "pc": 11822,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 11822,
+          "old": "0x0000000000010005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "11822": "0x0000000000010005",
+        "11824": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 11824"
+    },
+    {
+      "site_id": "ja_exit_11883",
+      "kind": "ja_exit",
+      "pc": 11883,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 11883,
+          "old": "0x0000000000020005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +2",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "11883": "0x0000000000020005",
+        "11886": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 11886"
+    },
+    {
+      "site_id": "ja_exit_12067",
+      "kind": "ja_exit",
+      "pc": 12067,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12067,
+          "old": "0x0000000000af0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +175",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12067": "0x0000000000af0005",
+        "12243": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12243"
+    },
+    {
+      "site_id": "ja_exit_12440",
+      "kind": "ja_exit",
+      "pc": 12440,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12440,
+          "old": "0x0000000000010005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12440": "0x0000000000010005",
+        "12442": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12442"
+    },
+    {
+      "site_id": "ja_exit_12540",
+      "kind": "ja_exit",
+      "pc": 12540,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12540,
+          "old": "0x0000000000460005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +70",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12540": "0x0000000000460005",
+        "12611": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12611"
+    },
+    {
+      "site_id": "ja_exit_12551",
+      "kind": "ja_exit",
+      "pc": 12551,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12551,
+          "old": "0x00000000003b0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +59",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12551": "0x00000000003b0005",
+        "12611": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12611"
+    },
+    {
+      "site_id": "ja_exit_12559",
+      "kind": "ja_exit",
+      "pc": 12559,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12559,
+          "old": "0x0000000000330005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +51",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12559": "0x0000000000330005",
+        "12611": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12611"
+    },
+    {
+      "site_id": "ja_exit_12575",
+      "kind": "ja_exit",
+      "pc": 12575,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12575,
+          "old": "0x0000000000230005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +35",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12575": "0x0000000000230005",
+        "12611": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12611"
+    },
+    {
+      "site_id": "ja_exit_12581",
+      "kind": "ja_exit",
+      "pc": 12581,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12581,
+          "old": "0x00000000001d0005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +29",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12581": "0x00000000001d0005",
+        "12611": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12611"
+    },
+    {
+      "site_id": "ja_exit_12586",
+      "kind": "ja_exit",
+      "pc": 12586,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12586,
+          "old": "0x0000000000180005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +24",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12586": "0x0000000000180005",
+        "12611": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12611"
+    },
+    {
+      "site_id": "ja_exit_12609",
+      "kind": "ja_exit",
+      "pc": 12609,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12609,
+          "old": "0x0000000000010005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +1",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12609": "0x0000000000010005",
+        "12611": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12611"
+    },
+    {
+      "site_id": "ja_exit_12745",
+      "kind": "ja_exit",
+      "pc": 12745,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12745,
+          "old": "0x0000000000040005",
+          "new": "0x0000000000000095",
+          "old_asm": "ja +4",
+          "new_asm": "exit"
+        }
+      ],
+      "ref_words": {
+        "12745": "0x0000000000040005",
+        "12750": "0x0000000000000095"
+      },
+      "note": "ja -> exit at 12750"
+    },
+    {
+      "site_id": "zext_mov32_12752",
+      "kind": "zext_mov32",
+      "pc": 12752,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12752,
+          "old": "0x00000000000012bf",
+          "new": "0x00000000000012bc",
+          "old_asm": "mov64 r2, r1",
+          "new_asm": "mov32 r2, r1"
+        },
+        {
+          "pc": 12753,
+          "old": "0x0000002000000267",
+          "new": "0x0000000000010005",
+          "old_asm": "lsh64 r2, 32",
+          "new_asm": "ja +1"
+        }
+      ],
+      "ref_words": {
+        "12752": "0x00000000000012bf",
+        "12753": "0x0000002000000267",
+        "12754": "0x0000002000000277"
+      },
+      "note": "r2 = zx32(r1); word 12754 kept"
+    },
+    {
+      "site_id": "zext_mov32_12755",
+      "kind": "zext_mov32",
+      "pc": 12755,
+      "cu_saved_per_exec": 1,
+      "changes": [
+        {
+          "pc": 12755,
+          "old": "0x00000000000037bf",
+          "new": "0x00000000000037bc",
+          "old_asm": "mov64 r7, r3",
+          "new_asm": "mov32 r7, r3"
+        },
+        {
+          "pc": 12756,
+          "old": "0x0000002000000767",
+          "new": "0x0000000000010005",
+          "old_asm": "lsh64 r7, 32",
+          "new_asm": "ja +1"
+        }
+      ],
+      "ref_words": {
+        "12755": "0x00000000000037bf",
+        "12756": "0x0000002000000767",
+        "12757": "0x0000002000000777"
+      },
+      "note": "r7 = zx32(r3); word 12757 kept"
+    }
+  ]
+}

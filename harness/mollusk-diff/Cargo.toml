@@ -1,0 +1,13 @@
+[package]
+name = "cuharness"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+mollusk-svm = "=0.17.1"
+solana-pubkey = "4.1"
+solana-account = "5"
+solana-instruction = "4"
+
+[profile.release]
+debug = false

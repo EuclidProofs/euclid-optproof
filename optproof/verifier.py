@@ -408,6 +408,13 @@ def update_umbrella_imports(verified_modules: Sequence[str]) -> Path:
         if mod not in seen:
             lines.append(f"import {mod}")
             seen.add(mod)
+    # Real-binary patch certificates (EuclidOptProof/RealPatch/*.lean) are always kept.
+    real_dir = LEAN_PROJECT_DIR / "EuclidOptProof" / "RealPatch"
+    for f in sorted(real_dir.glob("*.lean")) if real_dir.is_dir() else []:
+        mod = f"EuclidOptProof.RealPatch.{f.stem}"
+        if mod not in seen:
+            lines.append(f"import {mod}")
+            seen.add(mod)
     umbrella.write_text("\n".join(lines) + "\n")
     return umbrella
 

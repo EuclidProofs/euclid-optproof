@@ -1,25 +1,98 @@
-# Euclid OptProof v3
+# Euclid OptProof
 
 [![Euclid OptProof CI](https://github.com/EuclidProofs/euclid-optproof/actions/workflows/optproof-ci.yml/badge.svg)](https://github.com/EuclidProofs/euclid-optproof/actions/workflows/optproof-ci.yml)
-[![Live Verification Terminal](https://img.shields.io/badge/Live_Terminal-euclidproofs.github.io-00e5ff?style=flat&logo=githubpages)](https://euclidproofs.github.io/euclid-optproof/)
 [![Lean 4](https://img.shields.io/badge/Lean_4-nightly--2026--11--17-blue?style=flat)](lean_project/lean-toolchain)
 [![lean-svm](https://img.shields.io/badge/lean--svm-b74f415-00e676?style=flat)](https://github.com/asymmetric-research/lean-svm)
-[![Proofs](https://img.shields.io/badge/Verified-14%2F14_%C2%B7_0_sorrys-00e676?style=flat)](reports/optproof_summary.json)
 
-**Proof-Carrying Solana sBPF Superoptimizer, Real `rustc`/Pinocchio ELF64 Inspector & Mechanical Lean 4 Refinement Verifier**
+**Proof-carrying compute-unit patches for deployed Solana sBPF programs, checked in Lean 4 against [`asymmetric-research/lean-svm`](https://github.com/asymmetric-research/lean-svm) and differentially tested in Agave's runtime.**
 
-Euclid OptProof inspects and optimizes compiled Solana sBPF bytecode (`.so` ELF64 binaries or `.s` assembly)—covering **pure-register hot paths**, **memory-mutating Pinocchio/Anchor Solana account-buffer handlers (`ldxdw`/`stxdw`/`stdw`)**, and **production `rustc`/LLVM `.so` binaries (`spl_p_token-1.0.0.so`)**—and **mechanically proves** every optimization bit-for-bit sound across all $2^{64}$ possible machine states and arbitrary account buffers in **Lean 4** against [`asymmetric-research/lean-svm`](https://github.com/asymmetric-research/lean-svm) (Firedancer-conformance sBPF semantics).
+## Headline result: mainnet `spl_p_token-1.0.0.so`, patched in place
 
-Every verified kernel ships with:
-1. A drop-in optimized **ELF64 `.so` binary** (`artifacts/elf/<id>_opt.so`),
-2. A standalone, zero-`sorry`, zero-custom-axiom **Lean 4 formal proof** (`lean_project/EuclidOptProof/Verified/<Kernel>.lean`) proving `Svm.Refines AtEntry refProg optProg` (register kernels) or `Svm.Refines (AccountBufAt n) refProg optProg` (Solana account-buffer memory kernels), and
-3. A SHA-256-bound **JSON Proof Certificate** (`reports/certificates/<id>.json`) audited by Lean 4's kernel (`warningAsError = true`) and `#print axioms`.
+`python3 -m optproof.cli realpatch spl_p_token-1.0.0.so --lean-module PToken` rewrites
+**165 instruction words at 160 sites** of the production p-token binary
+(`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, SHA-256 `8190d3f7…f98f697`). Every rewrite is
+**layout-preserving**: no instruction is inserted, removed or moved, so jump offsets, call targets,
+`.rodata` and function pointers stay valid without relocation, and the file size is unchanged.
+
+| Rewrite | Sites | Before → after | Saves |
+|---|---:|---|---:|
+| `ja_exit` | 107 | `ja L` where `L: exit` → `exit` | 1 CU / execution |
+| `jump_thread` | 48 | jump to `L` where `L: ja M` → jump straight to `M` | 1 CU / execution |
+| `zext_mov32` | 5 | `mov64 rX, rY; lsh64 rX, 32; rsh64 rX, 32` → `mov32 rX, rY; ja +1` | 1 CU / execution |
+
+**Measured in Agave's runtime** (`harness/mollusk-diff`, Mollusk 0.17.1 / Agave 4.4.2): 100,000 randomized
+SPL-Token instructions across 17 instruction types, success and error paths. **0 mismatches**: the
+program result, return data and every resulting account are byte-for-byte identical, and the patched binary
+never uses more CUs. Total CU drops by **0.68%**
+([`reports/realpatch/differential_100k.json`](reports/realpatch/differential_100k.json)).
+
+| Instruction | Success path: CU before → after | Error paths: median CU saved |
+|---|---:|---:|
+| `Transfer` | 78 → 78 (−0) | −0 |
+| `TransferChecked` | 105 → 105 (−0) | −0 |
+| `MintTo` | 120 → 119 (−1) | −0 |
+| `MintToChecked` | 153 → 151 (−2) | −1 |
+| `Burn` | 131 → 130 (−1) | −0 |
+| `BurnChecked` | 140 → 139 (−1) | −1 |
+| `Approve` | 123 → 121 (−2) | −1 |
+| `ApproveChecked` | 160 → 158 (−2) | −2 |
+| `Revoke` | 101 → 99 (−2) | −2 |
+| `SetAuthority` | 125 → 123 (−2) | −2 |
+| `FreezeAccount` | 137 → 135 (−2) | −2 |
+| `ThawAccount` | 134 → 132 (−2) | −2 |
+| `CloseAccount` | 118 → 117 (−1) | −0 |
+| `InitializeMint2` | 202 → 202 (−0) | — |
+| `InitializeAccount3` | 233 → 232 (−1) | — |
+| `GetAccountDataSize` | 179 → 177 (−2) | — |
+| `AmountToUiAmount` | 394 → 392 (−2) | — |
+
+These are honest, small numbers: p-token is already hand-tuned, and its hottest path (`Transfer` success)
+does not hit any rewrite. The point is that the savings are **real, on a deployed binary, and
+machine-checked**, rather than large savings on code written to be optimized.
+
+### What is proved, and what is assumed
+
+For every site, `lean_project/EuclidOptProof/RealPatch/PToken.lean` contains a theorem, instantiating a
+generic lemma in [`RealPatch/Basic.lean`](lean_project/EuclidOptProof/RealPatch/Basic.lean), that holds for
+**any** program carrying the site's literal instruction words at the site's pcs:
+
+* `zext_mov32`, `ja_thread`, `jmp_thread`: from **every** machine state at the site's pc (arbitrary
+  registers, memory and call frames), the patched program reaches the **identical** `Svm.Machine`
+  (all 16 registers, pc, frames, memory) in strictly fewer instructions (`Svm.Machine.Steps`).
+* `ja_exit`: the outcome of the final `exit` agrees on the full register file, memory and remaining
+  frames; only the pc of a top-level return differs, which no caller can observe (`Svm.ObsEq`).
+
+All 160 certificates and the generic lemmas build under `warningAsError = true` and depend only on Lean's
+core axioms (`propext`, `Classical.choice`, `Quot.sound`): no `sorry`, no `bv_decide` native-code axioms
+([`reports/realpatch/lean_audit.json`](reports/realpatch/lean_audit.json)). Swapping a register or
+mis-targeting a jump in any certificate makes it fail to check.
+
+`realpatch` checks that the reference and patched ELFs carry exactly those words (`bind_check`), and that
+the middle word of each `zext_mov32` window is not an entry point (over-approximated from every jump,
+call, ELF entry and text-looking address in data). Composing the local theorems into "the patched program
+behaves like the original with some instructions skipped" uses `Svm.Machine.Steps.run` plus one
+assumption we state rather than hide: **syscall handlers depend on the compute meter only by charging
+it.** That is true of Solana's syscalls, but `Svm.Refines` quantifies over arbitrary handlers, and for an
+arbitrary handler *no* CU-saving change to a program with syscalls can be proved a refinement. A
+machine-checked whole-program composition under a monotone-handler hypothesis is the next milestone.
+
+`zext_mov32` relies on `mov32` with a register source zero-extending, which holds for sBPF v0/v1 and is
+disabled for v2 (`lean-svm`: `Svm/Spec/Sbpf/Alu.lean`, SIMD-0174).
 
 ---
 
-## Verified Benchmark Results (14/14 Solana Hot-Path Kernels)
+## Synthetic regression suite (14 hand-written kernels)
 
-All **14 benchmarks** (**8 pure-register** + **6 memory-mutating 32-byte account-buffer** kernels, including `rustc`/LLVM zero-extension & `spl_p_token-1.0.0.so`-modeled debit/credit transfer) were optimized end-to-end, pre-fuzzed across **142,304** adversarial & random 64-bit register + memory inputs, and mechanically verified by Lean 4 (`leanprover/lean4-nightly:nightly-2026-11-17`, `lean-svm @ b74f415`) with **0 errors, 0 warnings, 0 `sorry`s, and 0 custom axioms** in **12.64 seconds total** (`lake build EuclidOptProof`: **0.20s** cached whole-library check):
+> **Read this table for what it is.** The reference kernels below were *written by hand* for the
+> optimizer to improve: several contain no-op instructions (`add64 r4, 0`, `or64 r5, 0`), dead stores or
+> redundant branches that `rustc`/LLVM does not emit. Kernel #1 is the `Halve` example that ships with
+> `lean-svm` itself. The CU percentages measure the peephole rules on these inputs, **not** savings on real
+> programs: the same rules run over all 2,992 straight-line blocks of p-token remove 2 instructions. The
+> suite is kept as a regression test of the proof synthesizer. The "memory" kernels model a 32-byte account
+> at offset 0 of the input region, which is a simplification of Solana's real input layout (account count
+> and headers come first), and each proof covers the kernel as a whole program, not as a slice of a larger one.
+
+All **14 benchmarks** (**8 pure-register** + **6 memory-mutating 32-byte account-buffer** kernels, including `rustc`/LLVM zero-extension & `spl_p_token-1.0.0.so`-modeled debit/credit transfer) were optimized end-to-end, pre-fuzzed across **142,304** adversarial & random 64-bit register + memory inputs, and mechanically verified by Lean 4 (`leanprover/lean4-nightly:nightly-2026-11-17`, `lean-svm @ b74f415`) with **0 errors, 0 warnings and 0 `sorry`s**; 13 of 14 proofs also depend on `bv_decide`'s native-evaluation axioms (`*._native.bv_decide.*`, listed in each certificate), i.e. they trust Lean's compiler in addition to its kernel, in **12.64 seconds total** (`lake build EuclidOptProof`: **0.20s** cached whole-library check):
 
 | # | Kernel | Model | Category | Ref CU (max) | Opt CU (exact) | CU Saved | `.text` Bytes | Opt `.text` SHA-256 | Lean 4 Time | Status |
 |---:|---|---|---|---:|---:|---:|---:|---|---:|:---:|
@@ -69,11 +142,11 @@ Euclid OptProof v3 ingests and decodes **100%** of `anza-xyz/agave`'s compiled p
 
 ## Architecture & Trusted Computing Base (TCB)
 
-Euclid OptProof separates **untrusted optimization** from **trusted mechanical verification**: even if the Python superoptimizer had a subtle register or aliasing bug, **no unsound binary can ever receive a valid certificate** because Lean 4's typechecker independently verifies the raw 64-bit sBPF bytecode words.
+Euclid OptProof separates **untrusted optimization** from **trusted mechanical verification**: even if the Python optimizer had a subtle register or aliasing bug, **no unsound binary can ever receive a valid certificate** because Lean 4's typechecker independently verifies the raw 64-bit sBPF bytecode words.
 
 ```mermaid
 flowchart LR
-    A["Input sBPF\n(Compiled .so or .s ASM)"] --> B["ELF64 Inspector & Untrusted\nMulti-Pass Superoptimizer\n(ALU + RLE/SLF/DSE + LLVM ZExt)"]
+    A["Input sBPF\n(Compiled .so or .s ASM)"] --> B["ELF64 Inspector & Untrusted\nMulti-Pass Peephole Optimizer\n(ALU + RLE/SLF/DSE + LLVM ZExt)"]
     B --> C["10k-Input Differential\nRegister + Memory Fuzz Gate"]
     C --> D["Lean 4 Proof Synthesizer\n(AtEntry / AccountBufAt)"]
     D --> E["Trusted Computing Base\nLean 4 Kernel + bv_decide\n+ asymmetric-research/lean-svm"]
@@ -100,7 +173,7 @@ Under `Svm.Proof.Refine` and `EuclidOptProof/Base.lean`:
   2. **Byte-for-byte identical Solana VM memory**: `s₂.toMachine.mem = s₁.toMachine.mem` (proved via zero-`sorry` `loadLE64`/`storeLE64` read-after-write, disjointness, dead-store overwrite, no-op writeback, and offset-sorted commutativity lemmas in `EuclidOptProof/Base.lean`), and
   3. **Provably non-increasing CU usage**: `s₁.cu ≤ s₂.cu`.
 
-Every proof is compiled with `warningAsError = true` and audited via `#print axioms` permitting only Lean 4 core axioms (`propext`, `Classical.choice`, `Quot.sound`) and Lean 4's scoped native `bv_decide` LRAT verifier checks—strictly forbidding `sorryAx` and all custom axioms.
+Every proof is compiled with `warningAsError = true` and audited via `#print axioms` permitting only Lean 4 core axioms (`propext`, `Classical.choice`, `Quot.sound`) plus the auxiliary axioms `bv_decide` generates for its natively evaluated LRAT check (`*._native.bv_decide.*`) and forbidding `sorryAx` and any hand-written axiom. Note that the `bv_decide` axioms mean those proofs trust Lean's compiler, not only its kernel; `lean-svm` itself uses the same mechanism for its p-token certificates.
 
 ---
 
@@ -146,6 +219,16 @@ Outputs exported by the action: `verified`, `cu-saved`, `cu-pct-saved`, `kernels
 
 Run commands from the repository root:
 
+### 0. Patch a Deployed Binary In Place (real-binary results above)
+```bash
+python3 -m optproof.cli realpatch \
+  lean_project/.lake/packages/svm/examples/p-token/spl_p_token-1.0.0.so \
+  --out-dir reports/realpatch --lean-module PToken
+(cd lean_project && lake build EuclidOptProof.RealPatch.PToken)       # check all 160 certificates
+(cd harness/mollusk-diff && cargo build --release && \
+  ./target/release/cuharness ORIGINAL.so PATCHED.so 100000 cases.csv)  # differential test in Agave
+```
+
 ### 1. Run Full 14-Kernel Verification Suite + `spl_p_token-1.0.0.so` Audit
 Optimizes all 14 Solana hot-path kernels (8 register + 6 memory), emits 28 ELF64 `.so` binaries (`artifacts/elf/<id>_{ref,opt}.so`), synthesizes and Lean-4-verifies all 14 modules, builds the entire `EuclidOptProof` Lean library, audits `spl_p_token-1.0.0.so` into `reports/ptoken_elf_audit.json`, and writes `reports/certificates/*.json` + `reports/optproof_summary.json`:
 
@@ -163,6 +246,8 @@ python3 -m optproof.cli inspect-elf \
 ```
 
 ### 3. Extract `.text` (or `--symbol` / `--pc-range`), Optimize & Verify a Real ELF64 `.so` Binary
+> The certificate treats the extracted code as a standalone program (only `r0` and memory are compared at `exit`). It is not a drop-in proof for a slice of a larger function; use `realpatch` for in-place patches.
+
 Works seamlessly on both register and memory-mutating `.so` binaries:
 
 ```bash
@@ -210,7 +295,9 @@ euclid-optproof/
 ├── optproof/
 │   ├── sbpf.py               # Full sBPF v0–v3 decoder/codec (ALU/JMP/LOAD/STORE/LDDW/CALL/PQR), VM sim
 │   ├── elf_inspect.py        # Production ELF64 `.so` inspector, symbol/PC extractor & LLVM hotspot scanner
-│   ├── optimizer.py          # Multi-pass sBPF superoptimizer (ALU + RLE/SLF/DSE + LLVM zext) + fuzzer
+│   ├── realpatch.py          # Layout-preserving in-place patcher for deployed .so files (zext_mov32, jump_thread, ja_exit)
+│   ├── realpatch_lean.py     # Per-site Lean certificate generator + ELF word binding check
+│   ├── optimizer.py          # Multi-pass sBPF peephole optimizer (ALU + RLE/SLF/DSE + LLVM zext) + fuzzer
 │   ├── benchmarks.py         # 14 Solana kernels (8 reg + 6 mem) + register & memory adversarial pairs
 │   ├── proof_gen.py          # Automated Lean 4 symbolic-execution & memory/bv_decide proof synthesizer
 │   ├── verifier.py           # Real Lean 4 `lake build` runner, `#print axioms` auditor, cert emitter
@@ -222,7 +309,8 @@ euclid-optproof/
 │   ├── EuclidOptProof.lean   # Umbrella library importing Base + all 14 Verified.* kernel modules
 │   └── EuclidOptProof/
 │       ├── Base.lean         # `AtEntry`, `AccountBufAt`, ByteArray/storeLE64/loadLE64 lemmas & tactics
-│       └── Verified/*.lean   # 14 machine-checked zero-sorry Lean 4 refinement proofs
+│       ├── Verified/*.lean   # 14 synthetic-kernel refinement proofs
+│       └── RealPatch/        # Basic.lean (generic window lemmas) + PToken.lean (160 site certificates)
 ├── artifacts/elf/            # 28 ELF64 `.so` binaries (`<id>_ref.so` & `<id>_opt.so`)
 ├── reports/
 │   ├── optproof_summary.json # Master v3 aggregate benchmark, verification & real-ELF metrics
@@ -230,6 +318,8 @@ euclid-optproof/
 │   ├── certificates/*.json   # 14 per-kernel SHA-256 proof certificates (repo-relative paths)
 │   ├── optproof_report.html  # Interactive Audit Terminal
 │   └── charts/               # High-DPI benchmark summary visuals
+├── harness/mollusk-diff/    # Rust differential CU harness on Agave's runtime (Mollusk)
+├── harness/mollusk-diff/     # Rust differential CU harness in Agave's runtime (Mollusk)
 ├── docs/                     # Synced GitHub Pages mirror (`index.html`, `.nojekyll`)
 └── tests/
     └── test_optproof.py      # Adversarial formal-methods, real ELF, memory-corruption & CLI QA suite

@@ -1,0 +1,315 @@
+{
+  "harness": "harness/mollusk-diff (mollusk-svm 0.17.1, Agave 4.4.2 runtime)",
+  "seed": "0xE0C11D",
+  "reference_elf_sha256": "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697",
+  "patched_elf_sha256": "934c864a9bcf886d8672162e91510471f10a041bdb221910d10df26f43da5a80",
+  "cases": 100000,
+  "mismatches": 0,
+  "compared": "program result, return data, every resulting account (lamports, data, owner) byte-for-byte; patched CU <= original CU",
+  "patched_never_more_cu": true,
+  "total_cu_original": 19075904,
+  "total_cu_patched": 18946622,
+  "total_cu_saved_pct": 0.68,
+  "by_path": [
+    {
+      "instruction": "AmountToUiAmount",
+      "path": "success",
+      "cases": 5879,
+      "median_cu_original": 394,
+      "median_cu_patched": 392,
+      "median_cu_saved": 2,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 0.59
+    },
+    {
+      "instruction": "Approve",
+      "path": "error",
+      "cases": 1592,
+      "median_cu_original": 240.0,
+      "median_cu_patched": 239.0,
+      "median_cu_saved": 1.0,
+      "max_cu_saved": 3,
+      "cu_saved_pct": 0.72
+    },
+    {
+      "instruction": "Approve",
+      "path": "success",
+      "cases": 4373,
+      "median_cu_original": 123,
+      "median_cu_patched": 121,
+      "median_cu_saved": 2,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 1.63
+    },
+    {
+      "instruction": "ApproveChecked",
+      "path": "error",
+      "cases": 2091,
+      "median_cu_original": 278,
+      "median_cu_patched": 277,
+      "median_cu_saved": 2,
+      "max_cu_saved": 3,
+      "cu_saved_pct": 0.67
+    },
+    {
+      "instruction": "ApproveChecked",
+      "path": "success",
+      "cases": 3762,
+      "median_cu_original": 160.0,
+      "median_cu_patched": 158.0,
+      "median_cu_saved": 2.0,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 1.25
+    },
+    {
+      "instruction": "Burn",
+      "path": "error",
+      "cases": 2441,
+      "median_cu_original": 221,
+      "median_cu_patched": 221,
+      "median_cu_saved": 0,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.05
+    },
+    {
+      "instruction": "Burn",
+      "path": "success",
+      "cases": 3519,
+      "median_cu_original": 131,
+      "median_cu_patched": 130,
+      "median_cu_saved": 1,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.5
+    },
+    {
+      "instruction": "BurnChecked",
+      "path": "error",
+      "cases": 2814,
+      "median_cu_original": 228.0,
+      "median_cu_patched": 227.0,
+      "median_cu_saved": 1.0,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 0.46
+    },
+    {
+      "instruction": "BurnChecked",
+      "path": "success",
+      "cases": 3098,
+      "median_cu_original": 140.0,
+      "median_cu_patched": 139.0,
+      "median_cu_saved": 1.0,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.69
+    },
+    {
+      "instruction": "CloseAccount",
+      "path": "error",
+      "cases": 2543,
+      "median_cu_original": 214,
+      "median_cu_patched": 214,
+      "median_cu_saved": 0,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.05
+    },
+    {
+      "instruction": "CloseAccount",
+      "path": "success",
+      "cases": 3255,
+      "median_cu_original": 118,
+      "median_cu_patched": 117,
+      "median_cu_saved": 1,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.85
+    },
+    {
+      "instruction": "FreezeAccount",
+      "path": "error",
+      "cases": 3808,
+      "median_cu_original": 262.0,
+      "median_cu_patched": 260.0,
+      "median_cu_saved": 2.0,
+      "max_cu_saved": 3,
+      "cu_saved_pct": 0.79
+    },
+    {
+      "instruction": "FreezeAccount",
+      "path": "success",
+      "cases": 2228,
+      "median_cu_original": 137.0,
+      "median_cu_patched": 135.0,
+      "median_cu_saved": 2.0,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 1.46
+    },
+    {
+      "instruction": "GetAccountDataSize",
+      "path": "success",
+      "cases": 5878,
+      "median_cu_original": 179.0,
+      "median_cu_patched": 177.0,
+      "median_cu_saved": 2.0,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 1.12
+    },
+    {
+      "instruction": "InitializeAccount3",
+      "path": "success",
+      "cases": 5990,
+      "median_cu_original": 233.0,
+      "median_cu_patched": 232.0,
+      "median_cu_saved": 1.0,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.43
+    },
+    {
+      "instruction": "InitializeMint2",
+      "path": "success",
+      "cases": 5853,
+      "median_cu_original": 202,
+      "median_cu_patched": 202,
+      "median_cu_saved": 0,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.24
+    },
+    {
+      "instruction": "MintTo",
+      "path": "error",
+      "cases": 2231,
+      "median_cu_original": 234,
+      "median_cu_patched": 234,
+      "median_cu_saved": 0,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.06
+    },
+    {
+      "instruction": "MintTo",
+      "path": "success",
+      "cases": 3663,
+      "median_cu_original": 120,
+      "median_cu_patched": 119,
+      "median_cu_saved": 1,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.6
+    },
+    {
+      "instruction": "MintToChecked",
+      "path": "error",
+      "cases": 2489,
+      "median_cu_original": 266,
+      "median_cu_patched": 265,
+      "median_cu_saved": 1,
+      "max_cu_saved": 3,
+      "cu_saved_pct": 0.54
+    },
+    {
+      "instruction": "MintToChecked",
+      "path": "success",
+      "cases": 3270,
+      "median_cu_original": 153.0,
+      "median_cu_patched": 151.0,
+      "median_cu_saved": 2.0,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 1.29
+    },
+    {
+      "instruction": "Revoke",
+      "path": "error",
+      "cases": 1621,
+      "median_cu_original": 228,
+      "median_cu_patched": 226,
+      "median_cu_saved": 2,
+      "max_cu_saved": 3,
+      "cu_saved_pct": 0.99
+    },
+    {
+      "instruction": "Revoke",
+      "path": "success",
+      "cases": 4170,
+      "median_cu_original": 101.0,
+      "median_cu_patched": 99.0,
+      "median_cu_saved": 2.0,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 1.97
+    },
+    {
+      "instruction": "SetAuthority",
+      "path": "error",
+      "cases": 1879,
+      "median_cu_original": 242,
+      "median_cu_patched": 240,
+      "median_cu_saved": 2,
+      "max_cu_saved": 3,
+      "cu_saved_pct": 0.9
+    },
+    {
+      "instruction": "SetAuthority",
+      "path": "success",
+      "cases": 4038,
+      "median_cu_original": 125.0,
+      "median_cu_patched": 123.0,
+      "median_cu_saved": 2.0,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 1.64
+    },
+    {
+      "instruction": "ThawAccount",
+      "path": "error",
+      "cases": 5612,
+      "median_cu_original": 237.0,
+      "median_cu_patched": 235.0,
+      "median_cu_saved": 2.0,
+      "max_cu_saved": 3,
+      "cu_saved_pct": 0.84
+    },
+    {
+      "instruction": "ThawAccount",
+      "path": "success",
+      "cases": 195,
+      "median_cu_original": 134,
+      "median_cu_patched": 132,
+      "median_cu_saved": 2,
+      "max_cu_saved": 2,
+      "cu_saved_pct": 1.49
+    },
+    {
+      "instruction": "Transfer",
+      "path": "error",
+      "cases": 2781,
+      "median_cu_original": 181,
+      "median_cu_patched": 181,
+      "median_cu_saved": 0,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.05
+    },
+    {
+      "instruction": "Transfer",
+      "path": "success",
+      "cases": 3082,
+      "median_cu_original": 78.0,
+      "median_cu_patched": 78.0,
+      "median_cu_saved": 0.0,
+      "max_cu_saved": 0,
+      "cu_saved_pct": 0.0
+    },
+    {
+      "instruction": "TransferChecked",
+      "path": "error",
+      "cases": 3024,
+      "median_cu_original": 192.0,
+      "median_cu_patched": 192.0,
+      "median_cu_saved": 0.0,
+      "max_cu_saved": 1,
+      "cu_saved_pct": 0.04
+    },
+    {
+      "instruction": "TransferChecked",
+      "path": "success",
+      "cases": 2821,
+      "median_cu_original": 105,
+      "median_cu_patched": 105,
+      "median_cu_saved": 0,
+      "max_cu_saved": 0,
+      "cu_saved_pct": 0.0
+    }
+  ]
+}
